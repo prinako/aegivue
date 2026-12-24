@@ -59,10 +59,159 @@ class AegivueTimelineStream {
     this.video.currentTime = seconds;
   }
 
+  bufferedRanges() {
+    const ranges = this.sourceBuffer?.buffered;
+    if (!ranges) return [];
+    const result = [];
+    for (let i = 0; i < ranges.length; i++) {
+      result.push({ start: ranges.start(i), end: ranges.end(i) });
+    }
+    return result;
+  }
+
+  clearBuffer() {
+    if (this.closed) return Promise.resolve();
+    const resetError = new Error('Timeline buffer reset');
+    if (this.activeAppend) {
+      const active = this.activeAppend;
+      this.activeAppend = null;
+      try {
+        if (this.sourceBuffer?.updating) this.sourceBuffer.abort();
+      } catch (_) {}
+      active.reject?.(resetError);
+    }
+    for (const item of this.queue.splice(0)) {
+      item.reject?.(resetError);
+    }
+    return new Promise((resolve, reject) => {
+      this.queue.push({ type: 'clear', resolve, reject });
+      this.flush();
+    });
+  }
+
   trim(currentTime = this.video.currentTime) {
     if (this.closed || !Number.isFinite(currentTime)) return;
-    const cutoff = Math.max(0, currentTime - this.behindSeconds);
-    this.queue.push({ type: 'trim', cutoff });
+    const behindCutoff = Math.max(0, currentTime - this.behindSeconds);
+    const aheadCutoff = currentTime + this.aheadSeconds;
+    this.queue.push({ type: 'trim-behind', cutoff: behindCutoff });
+    this.queue.push({ type: 'trim-ahead', cutoff: aheadCutoff });
+    this.flush();
+  }
+
+  _evictForQuota() {
+    const ranges = this.sourceBuffer?.buffered;
+    if (!ranges || ranges.length === 0) return false;
+    const now = Number.isFinite(this.video.currentTime) ? this.video.currentTime : 0;
+    const behindCutoff = Math.max(0, now - Math.min(this.behindSeconds, 5));
+    if (ranges.start(0) < behindCutoff) {
+      const end = Math.min(ranges.end(0), behindCutoff);
+      if (end > ranges.start(0)) {
+        this.sourceBuffer.remove(ranges.start(0), end);
+        return true;
+      }
+    }
+    const last = ranges.length - 1;
+    const aheadCutoff = now + Math.max(5, Math.min(this.aheadSeconds / 2, 15));
+    if (ranges.end(last) > aheadCutoff) {
+      const start = Math.max(ranges.start(last), aheadCutoff);
+      if (ranges.end(last) > start) {
+        this.sourceBuffer.remove(start, ranges.end(last));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  _applyAppendWindow(item) {
+    if (item.appendWindowStart === undefined && item.appendWindowEnd === undefined) return;
+    this.sourceBuffer.appendWindowStart = 0;
+    this.sourceBuffer.appendWindowEnd = Infinity;
+    if (item.appendWindowEnd !== undefined) {
+      this.sourceBuffer.appendWindowEnd = item.appendWindowEnd;
+    }
+    if (item.appendWindowStart !== undefined) {
+      this.sourceBuffer.appendWindowStart = item.appendWindowStart;
+    }
+  }
+
+  _applyAppend(item) {
+    if (item.timestampOffset !== undefined) {
+      this.sourceBuffer.timestampOffset = item.timestampOffset;
+    }
+    this._applyAppendWindow(item);
+    this.activeAppend = item;
+    this.sourceBuffer.appendBuffer(item.data);
+  }
+
+  _applyClear(item) {
+    const ranges = this.sourceBuffer.buffered;
+    if (!ranges.length) {
+      item.resolve?.();
+      this.flush();
+      return;
+    }
+    this.activeAppend = item;
+    this.sourceBuffer.remove(ranges.start(0), ranges.end(ranges.length - 1));
+  }
+
+  _applyTrimBehind(cutoff) {
+    const ranges = this.sourceBuffer.buffered;
+    if (!ranges.length || ranges.start(0) >= cutoff) {
+      this.flush();
+      return;
+    }
+    this.sourceBuffer.remove(ranges.start(0), Math.min(ranges.end(0), cutoff));
+  }
+
+  _applyTrimAhead(cutoff) {
+    const ranges = this.sourceBuffer.buffered;
+    if (!ranges.length) {
+      this.flush();
+      return;
+    }
+    const last = ranges.length - 1;
+    if (ranges.end(last) <= cutoff) {
+      this.flush();
+      return;
+    }
+    this.sourceBuffer.remove(Math.max(ranges.start(last), cutoff), ranges.end(last));
+  }
+
+  _retryAfterQuota(item, error) {
+    if (item.type !== 'append' || error?.name !== 'QuotaExceededError' || item.retried) {
+      return false;
+    }
+    item.retried = true;
+    try {
+      if (!this._evictForQuota()) return false;
+      this.queue.unshift(item);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  _runQueueItem(item) {
+    switch (item.type) {
+      case 'append':
+        this._applyAppend(item);
+        return;
+      case 'clear':
+        this._applyClear(item);
+        return;
+      case 'trim-behind':
+        this._applyTrimBehind(item.cutoff);
+        return;
+      case 'trim-ahead':
+        this._applyTrimAhead(item.cutoff);
+        return;
+    }
+  }
+
+  _handleFlushError(item, error) {
+    if (item === this.activeAppend) this.activeAppend = null;
+    if (this._retryAfterQuota(item, error)) return;
+    item.reject?.(error);
     this.flush();
   }
 
@@ -71,31 +220,9 @@ class AegivueTimelineStream {
     const item = this.queue.shift();
     if (!item) return;
     try {
-      if (item.type === 'append') {
-        if (item.timestampOffset !== undefined) {
-          this.sourceBuffer.timestampOffset = item.timestampOffset;
-        }
-        if (item.appendWindowStart !== undefined || item.appendWindowEnd !== undefined) {
-          this.sourceBuffer.appendWindowStart = 0;
-          this.sourceBuffer.appendWindowEnd = Infinity;
-          if (item.appendWindowEnd !== undefined) this.sourceBuffer.appendWindowEnd = item.appendWindowEnd;
-          if (item.appendWindowStart !== undefined) this.sourceBuffer.appendWindowStart = item.appendWindowStart;
-        }
-        this.activeAppend = item;
-        this.sourceBuffer.appendBuffer(item.data);
-      } else {
-        const ranges = this.sourceBuffer.buffered;
-        if (ranges.length && ranges.start(0) < item.cutoff) {
-          this.sourceBuffer.remove(ranges.start(0), Math.min(ranges.end(0), item.cutoff));
-        } else {
-          this.flush();
-        }
-      }
+      this._runQueueItem(item);
     } catch (error) {
-      if (item === this.activeAppend) this.activeAppend = null;
-      if (item.reject) item.reject(error);
-      // The following item might still be valid, but an invalid media
-      // fragment must be surfaced to the coordinator as a fatal error.
+      this._handleFlushError(item, error);
     }
   }
 
