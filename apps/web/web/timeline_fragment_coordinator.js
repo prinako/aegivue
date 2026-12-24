@@ -16,6 +16,7 @@ class AegivueTimelineFragmentCoordinator {
     this.tail = Promise.resolve();
     this.disposed = false;
     this.lastEnd = 0;
+    this.generation = 0;
     this.abort = new AbortController();
   }
 
@@ -25,13 +26,28 @@ class AegivueTimelineFragmentCoordinator {
   // against actual decoder configuration, not guessed from codec name.
   enqueue(recording) {
     if (this.disposed) return Promise.reject(new Error('Coordinator disposed'));
-    const operation = this.tail.then(() => this._append(recording));
+    const generation = this.generation;
+    const signal = this.abort.signal;
+    const operation = this.tail.then(() => this._append(recording, generation, signal));
     this.tail = operation.catch(() => {});
     return operation;
   }
 
-  async _append(recording) {
+  async reset() {
+    if (this.disposed) return;
+    this.generation++;
+    this.abort.abort();
+    this.abort = new AbortController();
+    this.lastEnd = 0;
+    this.tail = Promise.resolve();
+    await this.stream.clearBuffer?.();
+  }
+
+  async _append(recording, generation, signal) {
     if (this.disposed) throw new Error('Coordinator disposed');
+    if (generation !== this.generation || signal.aborted) {
+      throw new Error('Fragment request cancelled');
+    }
     if (recording.codecFingerprint !== this.codecFingerprint) {
       throw new Error('Incompatible recording codec configuration');
     }
@@ -42,8 +58,11 @@ class AegivueTimelineFragmentCoordinator {
         endMs <= startMs || !Number.isFinite(offset) || offset < 0) {
       throw new RangeError('Invalid recording window');
     }
-    const response = await this.fetchFragment(recording, this.abort.signal);
+    const response = await this.fetchFragment(recording, signal);
     if (this.disposed) throw new Error('Coordinator disposed');
+    if (generation !== this.generation || signal.aborted) {
+      throw new Error('Fragment request cancelled');
+    }
     if (!response?.ok) throw new Error('Fragment request failed');
     const encoded = response.headers.get('X-Recording-Timing-Base64');
     if (!encoded || encoded.length > 8192) throw new Error('Missing or oversized timing metadata');
@@ -70,11 +89,17 @@ class AegivueTimelineFragmentCoordinator {
     const gapSeconds = Math.max(0, start - this.lastEnd);
     const media = await response.arrayBuffer();
     if (this.disposed) throw new Error('Coordinator disposed');
+    if (generation !== this.generation || signal.aborted) {
+      throw new Error('Fragment request cancelled');
+    }
     await this.stream.appendFragment(media, {
       timestampOffset: start - track.firstPresentationSeconds,
       appendWindowStart: windowStart,
       appendWindowEnd: end,
     });
+    if (generation !== this.generation || signal.aborted) {
+      throw new Error('Fragment request cancelled');
+    }
     this.lastEnd = end;
     this.stream.trim();
     return { start: windowStart, end, gapSeconds };
