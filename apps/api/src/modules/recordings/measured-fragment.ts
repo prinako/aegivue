@@ -5,7 +5,7 @@ import { readFragmentTimings } from "./mp4-timing.js";
 import type { FragmentQuery } from "./fragmented-media.js";
 
 const maxBytes = 32 * 1024 * 1024;
-const maxConcurrent = 2;
+const maxConcurrent = 4;
 let active = 0;
 
 /**
