@@ -8,48 +8,21 @@ muxer, using `-reset_timestamps 1` and `-movflags +faststart` (see
 directly appended into a browser `MediaSource` as-is. The existing recording
 player and Grid view must keep using the single-file playback URL.
 
-## New client foundation
+## Client & Flutter integration
 
-`apps/web/web/timeline_stream_player.js` adds `AegivueTimelineStream`, a
-persistent MSE SourceBuffer owner with serialized appends and old-buffer
-eviction. **It is deliberately not wired into the Flutter timeline yet.**
-Using it on existing MP4 URLs would produce decode errors.
+- `apps/web/web/timeline_stream_player.js` (`AegivueTimelineStream`) owns a persistent MSE `SourceBuffer` with serialized appends, single-retry `QuotaExceededError` eviction, bounded behind/ahead trimming, and `clearBuffer()` reset.
+- `apps/web/web/timeline_fragment_coordinator.js` (`AegivueTimelineFragmentCoordinator`) consumes `/api/v1/recordings/:id/fragment/measured`, checks server-verified `codecFingerprint`, applies `timestampOffset`/`appendWindow*`, and supports per-generation `reset()` aborting in-flight fetches.
+- `apps/web/web/timeline_lookahead.js` (`AegivueTimelineLookahead`) prefetches bounded lookahead windows, cancels/resets on `seek()`, and reports explicit wall-clock gaps via `resolvePlaybackPosition()` without compressing time.
+- `apps/web/web/timeline_stream_element.js` (`<aegivue-timeline-stream-player>`) wraps the stack as a custom element loaded by `apps/web/web/index.html`, fetching server-verified codec metadata from `GET /api/v1/recordings/:id/fragment/profile`.
+- `apps/web/lib/features/recordings/presentation/widgets/timeline_stream_player.dart` integrates `<aegivue-timeline-stream-player>` into `RecordingTimelineWidget`, retaining one persistent video element per active camera across contiguous recording boundaries and automatically falling back to single-file `AegivueRecordingPlayer` when MSE/codec is unsupported or a codec discontinuity occurs. The Grid view remains unchanged on single-file playback.
 
-## Required delivery API before integration
+## Delivery API
 
-Provide an authenticated, camera-scoped and timestamp-addressable endpoint
-that remuxes indexed recordings to compatible fragmented MP4, including an
-initialization segment and media fragments. Requirements:
+- `GET /api/v1/recordings/:id/fragment/profile` probes finalized MP4 recordings with `ffprobe` (bounded in-memory cache) and returns server-verified `{ recordingId, codecFingerprint, mimeType, videoTrackId, hasAudio }`, failing closed with HTTP `422 UNSUPPORTED_MEDIA` when decoder extradata or an MSE-compatible H.264/AAC codec is unavailable.
+- `GET /api/v1/recordings/:id/fragment/measured` remuxes bounded fMP4 windows (`-c copy`, ≤32 MB, up to 4 concurrent remuxes) and returns exact per-track presentation timings in `X-Recording-Timing-Base64`.
+- `GET /api/v1/recordings/:id/fragment` streams raw bounded fMP4 responses (`-c copy`, up to 4 concurrent remuxes).
 
-- Remux (`-c copy`) when codecs and parameters allow, and fail explicitly
-  for unsupported codec transitions; do not transcode silently.
-- Emit valid fMP4 initialization data (`ftyp`/`moov`) and `moof`/`mdat`
-  fragments with correct decode timestamps. Avoid mixing unrelated init
-  segments and fragments in one SourceBuffer unless the browser supports
-  `changeType()` and the change is handled explicitly.
-- Maintain absolute camera timeline mapping in metadata: segment start/end,
-  discontinuities, and codec identity. Respect real gaps; do not compress time.
-- Enforce recording/camera authorization and expiry, backpressure, request
-  cancellation, and bounded prefetch. Avoid fetching whole recording files.
-- Support byte-range requests or equivalent chunked delivery and predictable
-  cache headers. Reject incomplete `.mp4.partial` segments.
-- Document a fallback for MSE-incompatible browsers/codecs.
+## Remaining follow-up
 
-## Flutter integration after the delivery API
-
-Create a `TimelineStreamPlayer` widget that retains one HTML video element per
-selected camera, across recording boundaries. The shared UTC coordinator
-supplies seek targets and play/pause intent; fragment scheduling and the
-SourceBuffer stay inside the dedicated player. Prebuffer only bounded lookahead,
-evict buffered footage outside the retention window, and cancel stale fetches
-when the user scrubs. Display a clear loading/gap/error state.
-
-For transition to live near the edge, integrate MediaMTX LL-HLS separately.
-Do not promise seamless transitions between incompatible media pipelines.
-
-## Validation required
-
-Test on Chrome and Firefox with real captured H.264/AAC segments, multiple
-camera boundaries, actual gaps, timestamp discontinuities, seek cancellation,
-codec changes, and memory/network measurements before replacing the deployed
-timeline player.
+- Validate against real consecutive camera MP4s using `apps/web/test_js/mse_real_recordings.mjs` (both Chrome and Firefox) once representative recordings are available.
+- Integrate MediaMTX LL-HLS live-edge handoff as a separate follow-up phase; do not mix incompatible media pipelines into one SourceBuffer.
