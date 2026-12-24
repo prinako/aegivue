@@ -19,7 +19,7 @@ class RecordingPlayerController {
   void setMuted(bool muted) => _setMuted?.call(muted);
   void toggleFullscreen() => _toggleFullscreen?.call();
 
-  void _attach({
+  void attachPlayer({
     required Object owner,
     required void Function() play,
     required void Function() pause,
@@ -35,7 +35,7 @@ class RecordingPlayerController {
     _toggleFullscreen = toggleFullscreen;
   }
 
-  void _detach(Object owner) {
+  void detachPlayer(Object owner) {
     if (!identical(_owner, owner)) return;
     _owner = null;
     _play = null;
@@ -77,7 +77,7 @@ class _RecordingPlayerState extends State<RecordingPlayer> {
   void didUpdateWidget(covariant RecordingPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controller, widget.controller)) {
-      oldWidget.controller?._detach(_owner);
+      oldWidget.controller?.detachPlayer(_owner);
       _bindController();
     }
   }
@@ -89,7 +89,7 @@ class _RecordingPlayerState extends State<RecordingPlayer> {
     if (element != null && listener != null) {
       element.removeEventListener('aegivue-playback', listener);
     }
-    widget.controller?._detach(_owner);
+    widget.controller?.detachPlayer(_owner);
     super.dispose();
   }
 
@@ -128,7 +128,7 @@ class _RecordingPlayerState extends State<RecordingPlayer> {
     final controller = widget.controller;
     if (element == null || controller == null) return;
     final player = _AegivueRecordingPlayerElement._(element);
-    controller._attach(
+    controller.attachPlayer(
       owner: _owner,
       play: () => player.playMedia(),
       pause: () => player.pauseMedia(),
