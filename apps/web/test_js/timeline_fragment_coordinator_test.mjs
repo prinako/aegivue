@@ -3,8 +3,12 @@ import test from 'node:test';
 
 const appended = [];
 class FakeStream {
-  constructor(video) { this.video = video; }
+  constructor(video) {
+    this.video = video;
+    this.clears = 0;
+  }
   appendFragment(bytes, options) { appended.push({ bytes, options }); return Promise.resolve(); }
+  clearBuffer() { this.clears++; return Promise.resolve(); }
   trim() {}
   seekTo(value) { this.video.currentTime = value; }
   dispose() { this.closed = true; }
@@ -72,4 +76,57 @@ test('disposal prevents further requests', async () => {
   });
   coordinator.dispose();
   await assert.rejects(coordinator.enqueue(recording), /disposed/);
+});
+
+test('reset aborts in-flight fetch, clears buffer, and allows backward seek', async () => {
+  appended.length = 0;
+  let abortedSignals = 0;
+  let releasePending;
+  let callCount = 0;
+  const coordinator = new Coordinator({}, {
+    mimeType: 'video/mp4; codecs="avc1.640028"',
+    originMs,
+    codecFingerprint: recording.codecFingerprint,
+    fetchFragment: async (_rec, signal) => {
+      callCount++;
+      if (callCount === 1) {
+        return response();
+      }
+      if (callCount === 2) {
+        signal.addEventListener('abort', () => { abortedSignals++; });
+        await new Promise((resolve) => { releasePending = resolve; });
+        return response();
+      }
+      return response();
+    },
+  });
+
+  // First append at [10, 20]
+  await coordinator.enqueue(recording);
+  // Start a second append that stays in-flight
+  const secondRecording = {
+    ...recording,
+    startTime: '2026-10-19T10:00:20Z',
+    endTime: '2026-10-19T10:00:30Z',
+  };
+  const inFlight = coordinator.enqueue(secondRecording);
+  await Promise.resolve();
+
+  // Reset for a backward seek to [0, 10]
+  await coordinator.reset();
+  releasePending();
+  await assert.rejects(inFlight, /cancelled|aborted|reset/i);
+  assert.equal(abortedSignals, 1);
+  assert.equal(coordinator.stream.clears, 1);
+
+  const earlierRecording = {
+    ...recording,
+    startTime: '2026-10-19T10:00:00Z',
+    endTime: '2026-10-19T10:00:10Z',
+  };
+  const result = await coordinator.enqueue(earlierRecording);
+  assert.equal(result.start, 0);
+  assert.equal(result.end, 10);
+  assert.equal(appended.length, 2);
+  coordinator.dispose();
 });
