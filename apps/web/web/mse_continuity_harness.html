@@ -5,6 +5,8 @@
 <video id="video" controls muted playsinline width="640"></video>
 <pre id="report"></pre>
 <script src="./timeline_stream_player.js"></script>
+<script src="./timeline_fragment_coordinator.js"></script>
+<script src="./timeline_lookahead.js"></script>
 <script>
 const video = document.getElementById('video');
 const report = document.getElementById('report');
@@ -24,6 +26,7 @@ window.runMseContinuity = async ({ mimeType, fragments, expectedBoundary }) => {
         appendWindowEnd: item.appendWindowEnd,
       });
     }
+    const bufferedRanges = player.bufferedRanges();
     if (expectedBoundary != null) {
       video.currentTime = Math.max(0, expectedBoundary - 0.4);
       await video.play();
@@ -39,12 +42,69 @@ window.runMseContinuity = async ({ mimeType, fragments, expectedBoundary }) => {
         video.addEventListener('timeupdate', onProgress);
       });
     }
-    const result = { passed: true, samples: events.length, finalTime: video.currentTime,
-      sourceBufferCount: player.mediaSource.sourceBuffers.length };
+    const result = {
+      passed: true,
+      samples: events.length,
+      finalTime: video.currentTime,
+      sourceBufferCount: player.mediaSource.sourceBuffers.length,
+      bufferedRanges,
+    };
     report.textContent = JSON.stringify(result, null, 2);
     return result;
   } finally {
     video.removeEventListener('timeupdate', onTime);
+    player.dispose();
+  }
+};
+
+window.runMseResetAndGapCheck = async ({ mimeType, firstUrl, secondUrl, gapStart, gapEnd, secondEnd }) => {
+  const player = new window.AegivueTimelineStream(video, { mimeType });
+  try {
+    const [firstBytes, secondBytes] = await Promise.all([
+      fetch(firstUrl).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }),
+      fetch(secondUrl).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }),
+    ]);
+    await player.appendFragment(firstBytes, {
+      timestampOffset: 0,
+      appendWindowStart: 0,
+      appendWindowEnd: gapStart,
+    });
+    await player.appendFragment(secondBytes, {
+      timestampOffset: gapEnd,
+      appendWindowStart: gapEnd,
+      appendWindowEnd: secondEnd,
+    });
+    const rangesWithGap = player.bufferedRanges();
+
+    await player.clearBuffer();
+    const rangesAfterClear = player.bufferedRanges();
+
+    await player.appendFragment(firstBytes, {
+      timestampOffset: 0,
+      appendWindowStart: 0,
+      appendWindowEnd: gapStart,
+    });
+    video.currentTime = 0;
+    await video.play();
+    await new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => reject(new Error('Playback did not resume after buffer reset')), 10000);
+      function onProgress() {
+        if (video.currentTime > 0.25) {
+          clearTimeout(deadline);
+          video.removeEventListener('timeupdate', onProgress);
+          resolve();
+        }
+      }
+      video.addEventListener('timeupdate', onProgress);
+    });
+    return {
+      passed: true,
+      sourceBufferCount: player.mediaSource.sourceBuffers.length,
+      rangesWithGap,
+      rangesAfterClear,
+      finalTime: video.currentTime,
+    };
+  } finally {
     player.dispose();
   }
 };
