@@ -13,6 +13,7 @@ import { cameraId } from "../cameras/schemas.js";
 import { RecordingRepository, type RecordingFilter } from "./repository.js";
 import { sendFragmentedRecording } from "./fragmented-media.js";
 import { sendMeasuredFragment } from "./measured-fragment.js";
+import { probeRecordingStreamProfile } from "./media-compatibility.js";
 
 const cameraIds = z
   .string()
@@ -364,6 +365,68 @@ function registerRecordingFragmentRoute(
   });
 }
 
+function registerFragmentProfileRoute(
+  app: FastifyInstance,
+  repository: RecordingRepository,
+  storagePath: string,
+) {
+  app.get("/:id/fragment/profile", async (request, reply) => {
+    const id = recordingId.safeParse((request.params as { id: string }).id);
+    if (!id.success) {
+      return reply.code(400).send({
+        code: "VALIDATION_ERROR",
+        message: "Invalid recording id",
+      });
+    }
+    const recording = await repository.findFile(id.data);
+    if (!recording || recording.container !== "mp4") {
+      return reply
+        .code(404)
+        .send({ code: "NOT_FOUND", message: "MP4 recording not found" });
+    }
+    const file = await resolveRecordingFile(
+      reply,
+      storagePath,
+      recording.filePath,
+    );
+    if (!file) return;
+    try {
+      const profile = await probeRecordingStreamProfile(file);
+      return await reply.header("Cache-Control", "private, max-age=300").send({
+        recordingId: id.data,
+        ...profile,
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.name === "FileUnavailableError" ||
+          ("code" in error &&
+            (error as NodeJS.ErrnoException).code === "ENOENT"))
+      ) {
+        return reply.code(404).send({
+          code: "FILE_NOT_FOUND",
+          message: "Finalized MP4 recording is unavailable",
+        });
+      }
+      if (
+        error instanceof Error &&
+        (error.message.includes("Unsupported") ||
+          error.message.includes("Decoder configuration") ||
+          error.message.includes("Video stream"))
+      ) {
+        return reply.code(422).send({
+          code: "UNSUPPORTED_MEDIA",
+          message: error.message,
+        });
+      }
+      return reply.code(502).send({
+        code: "PROBE_FAILED",
+        message: "Unable to inspect recording stream profile",
+      });
+    }
+  });
+}
+
 function registerMeasuredFragmentRoute(
   app: FastifyInstance,
   repository: RecordingRepository,
@@ -432,6 +495,7 @@ export const recordingRoutes: FastifyPluginAsync<{
   registerRecordingThumbnailRoute(app, repository, options.storagePath);
   registerRecordingMediaRoute(app, repository, options.storagePath);
   registerRecordingFragmentRoute(app, repository, options.storagePath);
+  registerFragmentProfileRoute(app, repository, options.storagePath);
   registerMeasuredFragmentRoute(app, repository, options.storagePath);
 };
 
