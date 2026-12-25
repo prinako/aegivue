@@ -71,8 +71,8 @@ export const createCamera = z
     name: z.string().trim().min(1).max(120),
     enabled: z.boolean().default(true),
     connection,
-    recording: recording.default({}),
-    motion: motion.default({}),
+    recording: recording.prefault({}),
+    motion: motion.prefault({}),
   })
   .superRefine(validateMotionConfiguration);
 
