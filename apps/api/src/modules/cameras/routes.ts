@@ -4,6 +4,7 @@ import type {
   FastifyReply,
   FastifyRequest,
 } from "fastify";
+import { z } from "zod";
 import { createCamera, cameraId, updateCamera } from "./schemas.js";
 import { CameraRepository } from "./repository.js";
 import { MediaClientError } from "../../clients/media-client.js";
@@ -149,7 +150,7 @@ export const cameraRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({
         code: "VALIDATION_ERROR",
         message: "Invalid camera configuration",
-        details: parsed.error.flatten(),
+        details: z.flattenError(parsed.error),
       });
     }
 
@@ -200,7 +201,7 @@ export const cameraRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({
         code: "VALIDATION_ERROR",
         message: "Invalid camera configuration",
-        details: parsed.error.flatten(),
+        details: z.flattenError(parsed.error),
       });
     }
 
