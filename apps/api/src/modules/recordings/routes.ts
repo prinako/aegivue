@@ -25,8 +25,8 @@ const pagination = z
   .object({
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
-    from: z.string().datetime({ offset: true }).optional(),
-    to: z.string().datetime({ offset: true }).optional(),
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
     cameraIds: cameraIds.optional(),
   })
   .superRefine((value, context) => {
@@ -36,7 +36,7 @@ const pagination = z
       Date.parse(value.from) > Date.parse(value.to)
     ) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "From must not be after to",
       });
     }
@@ -45,8 +45,8 @@ const maximumTimelineWindowMs = 31 * 24 * 60 * 60 * 1000;
 const timelineItemLimit = 5000;
 const timelineQuery = z
   .object({
-    from: z.string().datetime({ offset: true }),
-    to: z.string().datetime({ offset: true }),
+    from: z.iso.datetime({ offset: true }),
+    to: z.iso.datetime({ offset: true }),
     cameraIds: cameraIds.optional(),
   })
   .superRefine((value, context) => {
@@ -54,14 +54,14 @@ const timelineQuery = z
     const to = Date.parse(value.to);
     if (from >= to || to - from > maximumTimelineWindowMs) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "Timeline window must be positive and at most 31 days",
       });
     }
   });
-const recordingId = z.string().uuid();
+const recordingId = z.uuid();
 const expiryUpdate = z.object({
-  expiresAt: z.string().datetime().nullable(),
+  expiresAt: z.iso.datetime().nullable(),
 });
 
 async function resolveRecordingFile(
@@ -330,8 +330,8 @@ function registerRecordingThumbnailRoute(
 }
 
 const fragmentQuery = z.object({
-  startSeconds: z.coerce.number().finite().min(0).max(86400).default(0),
-  durationSeconds: z.coerce.number().finite().min(0.1).max(30).default(10),
+  startSeconds: z.coerce.number().min(0).max(86400).default(0),
+  durationSeconds: z.coerce.number().min(0.1).max(30).default(10),
 });
 
 function registerRecordingFragmentRoute(
