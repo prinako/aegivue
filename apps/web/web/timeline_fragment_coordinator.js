@@ -63,13 +63,18 @@ class AegivueTimelineFragmentCoordinator {
     if (generation !== this.generation || signal.aborted) {
       throw new Error('Fragment request cancelled');
     }
-    if (!response?.ok) throw new Error('Fragment request failed');
+    if (!response?.ok) {
+      const error = new Error(`Fragment request failed (HTTP ${response?.status ?? 'unknown'})`);
+      error.status = response?.status;
+      throw error;
+    }
     const encoded = response.headers.get('X-Recording-Timing-Base64');
     if (!encoded || encoded.length > 8192) throw new Error('Missing or oversized timing metadata');
     const json = atob(encoded.replace(/-/g, '+').replace(/_/g, '/'));
     const metadata = JSON.parse(json);
     if (!Array.isArray(metadata.tracks) || metadata.tracks.length === 0 ||
-        metadata.requestedStartSeconds !== offset) {
+        !Number.isFinite(metadata.requestedStartSeconds) ||
+        Math.abs(metadata.requestedStartSeconds - offset) > 1e-6) {
       throw new Error('Invalid timing metadata');
     }
     // The reference video track is explicitly selected by the caller.
