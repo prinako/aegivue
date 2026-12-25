@@ -11,7 +11,7 @@ const pagination = z.object({
     .regex(/^[a-z0-9][a-z0-9_-]{2,63}$/)
     .optional(),
 });
-const eventId = z.string().uuid();
+const eventId = z.uuid();
 
 export const eventRoutes: FastifyPluginAsync = async (app) => {
   const repository = new EventRepository(app.db);
