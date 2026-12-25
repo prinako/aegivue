@@ -6,12 +6,13 @@ on:
       - 'apps/web/web/timeline_stream_player.js'
       - 'apps/web/web/timeline_fragment_coordinator.js'
       - 'apps/web/web/timeline_lookahead.js'
+      - 'apps/web/web/timeline_stream_element.js'
       - 'apps/web/web/mse_continuity_harness.html'
       - 'apps/web/test_js/mse_chromium_smoke.mjs'
       - '.github/workflows/mse-browser-smoke.yml'
 jobs:
   browser-mse-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
