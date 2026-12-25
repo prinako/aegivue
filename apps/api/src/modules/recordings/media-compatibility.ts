@@ -61,49 +61,52 @@ const aacProfileCodec: Record<string, string> = {
   "HE-AACv2": "mp4a.40.29",
 };
 
+function isValidH264Level(level: number | undefined): level is number {
+  return (
+    typeof level === "number" &&
+    Number.isInteger(level) &&
+    level > 0 &&
+    level <= 255
+  );
+}
+
+function videoCodecString(stream: MediaStreamSignature): string {
+  if (stream.codec_name !== "h264") {
+    throw new Error(`Unsupported video codec for MSE: ${stream.codec_name}`);
+  }
+  if (
+    stream.mime_codec_string &&
+    /^avc1\.[0-9a-fA-F]{6}$/.test(stream.mime_codec_string)
+  ) {
+    return stream.mime_codec_string;
+  }
+  const prefix = stream.profile ? h264ProfilePrefix[stream.profile] : undefined;
+  if (!prefix || !isValidH264Level(stream.level)) {
+    throw new Error("Unsupported H.264 profile or level for MSE");
+  }
+  return `avc1.${prefix}${stream.level.toString(16).padStart(2, "0")}`;
+}
+
+function audioCodecString(stream: MediaStreamSignature): string {
+  if (stream.codec_name !== "aac") {
+    throw new Error(`Unsupported audio codec for MSE: ${stream.codec_name}`);
+  }
+  if (
+    stream.mime_codec_string &&
+    /^mp4a\.40\.\d+$/.test(stream.mime_codec_string)
+  ) {
+    return stream.mime_codec_string;
+  }
+  const codec = stream.profile ? aacProfileCodec[stream.profile] : undefined;
+  if (!codec) {
+    throw new Error("Unsupported AAC profile for MSE");
+  }
+  return codec;
+}
+
 function streamCodecString(stream: MediaStreamSignature): string {
-  if (stream.codec_type === "video") {
-    if (stream.codec_name !== "h264") {
-      throw new Error(`Unsupported video codec for MSE: ${stream.codec_name}`);
-    }
-    if (
-      stream.mime_codec_string &&
-      /^avc1\.[0-9a-fA-F]{6}$/.test(stream.mime_codec_string)
-    ) {
-      return stream.mime_codec_string;
-    }
-    const prefix = stream.profile
-      ? h264ProfilePrefix[stream.profile]
-      : undefined;
-    if (
-      !prefix ||
-      typeof stream.level !== "number" ||
-      !Number.isInteger(stream.level) ||
-      stream.level <= 0 ||
-      stream.level > 255
-    ) {
-      throw new Error("Unsupported H.264 profile or level for MSE");
-    }
-    return `avc1.${prefix}${stream.level.toString(16).padStart(2, "0")}`;
-  }
-
-  if (stream.codec_type === "audio") {
-    if (stream.codec_name !== "aac") {
-      throw new Error(`Unsupported audio codec for MSE: ${stream.codec_name}`);
-    }
-    if (
-      stream.mime_codec_string &&
-      /^mp4a\.40\.\d+$/.test(stream.mime_codec_string)
-    ) {
-      return stream.mime_codec_string;
-    }
-    const codec = stream.profile ? aacProfileCodec[stream.profile] : undefined;
-    if (!codec) {
-      throw new Error("Unsupported AAC profile for MSE");
-    }
-    return codec;
-  }
-
+  if (stream.codec_type === "video") return videoCodecString(stream);
+  if (stream.codec_type === "audio") return audioCodecString(stream);
   throw new Error(`Unsupported stream type: ${stream.codec_type}`);
 }
 
