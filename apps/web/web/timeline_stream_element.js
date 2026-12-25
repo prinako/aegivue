@@ -232,35 +232,62 @@ class AegivueTimelineStreamElement extends HTMLElement {
     if (autoplay) this.playMedia();
   }
 
-  _buildPlaylist(intervals, chunkSeconds = 10) {
+  _roundMillis(seconds) {
+    return Math.round(seconds * 1000) / 1000;
+  }
+
+  _chunkInterval(interval, cursorEnd, chunkSeconds) {
+    const minFragmentSeconds = 0.1;
+    const maxFragmentSeconds = 30;
+    const mergeTailSeconds = 2;
     const items = [];
+    const duration = interval.endSec - interval.startSec;
+    let offset = 0;
+
+    while (offset < duration) {
+      const remaining = duration - offset;
+      const shouldMergeTail =
+        remaining > chunkSeconds &&
+        remaining - chunkSeconds <= mergeTailSeconds &&
+        remaining <= maxFragmentSeconds;
+      const step = shouldMergeTail ? remaining : Math.min(chunkSeconds, remaining);
+      const start = interval.startSec + offset;
+      const end = start + step;
+      offset += step;
+
+      if (end <= cursorEnd) continue;
+      const clampedStart = Math.max(start, cursorEnd);
+      const startSeconds = this._roundMillis(clampedStart - interval.startSec);
+      const durationSeconds = this._roundMillis(end - clampedStart);
+      if (durationSeconds < minFragmentSeconds) continue;
+
+      items.push({
+        start: clampedStart,
+        end,
+        recording: {
+          recordingId: interval.recordingId,
+          startTime: interval.startTime,
+          endTime: interval.endTime,
+          startSeconds,
+          durationSeconds: Math.min(maxFragmentSeconds, durationSeconds),
+          profileUrl: interval.profileUrl,
+          fragmentUrl: interval.fragmentUrl,
+        },
+      });
+      cursorEnd = end;
+    }
+    return { items, cursorEnd };
+  }
+
+  _buildPlaylist(intervals, chunkSeconds = 10) {
+    const allItems = [];
     let cursorEnd = 0;
     for (const interval of intervals) {
-      const duration = interval.endSec - interval.startSec;
-      for (let offset = 0; offset < duration; offset += chunkSeconds) {
-        const chunkDuration = Math.min(chunkSeconds, duration - offset);
-        const start = interval.startSec + offset;
-        const end = start + chunkDuration;
-        if (end <= cursorEnd) continue;
-        const clampedStart = Math.max(start, cursorEnd);
-        if (end <= clampedStart) continue;
-        items.push({
-          start: clampedStart,
-          end,
-          recording: {
-            recordingId: interval.recordingId,
-            startTime: interval.startTime,
-            endTime: interval.endTime,
-            startSeconds: clampedStart - interval.startSec,
-            durationSeconds: end - clampedStart,
-            profileUrl: interval.profileUrl,
-            fragmentUrl: interval.fragmentUrl,
-          },
-        });
-        cursorEnd = end;
-      }
+      const result = this._chunkInterval(interval, cursorEnd, chunkSeconds);
+      allItems.push(...result.items);
+      cursorEnd = result.cursorEnd;
     }
-    return items;
+    return allItems;
   }
 
   async _getProfile(recordingId, profileUrl) {

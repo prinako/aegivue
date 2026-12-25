@@ -335,3 +335,36 @@ test('emits aegivue-timeline-fallback on codec discontinuity at next recording',
   assert.match(fallbacks[0], /codec|discontinuity|incompatible/i);
   el.disconnectedCallback();
 });
+
+test('merges tiny recording tails into the previous chunk and skips sub-100ms slivers', () => {
+  const el = new ElementClass();
+  const originMs = Date.parse('2026-10-18T12:00:00Z');
+  const intervals = el._normalizeIntervals(
+    [
+      {
+        recordingId: 'rec-60s',
+        startTime: '2026-10-18T12:00:00.000Z',
+        endTime: '2026-10-18T12:01:00.017Z',
+        profileUrl: '/api/v1/recordings/rec-60s/fragment/profile',
+        fragmentUrl: '/api/v1/recordings/rec-60s/fragment/measured',
+      },
+      {
+        recordingId: 'rec-overlap-sliver',
+        startTime: '2026-10-18T12:01:00.000Z',
+        endTime: '2026-10-18T12:01:00.060Z',
+        profileUrl: '/api/v1/recordings/rec-overlap-sliver/fragment/profile',
+        fragmentUrl: '/api/v1/recordings/rec-overlap-sliver/fragment/measured',
+      },
+    ],
+    originMs,
+  );
+
+  const playlist = el._buildPlaylist(intervals, 10);
+  assert.equal(playlist.length, 6);
+  assert.equal(playlist.at(-1).recording.startSeconds, 50);
+  assert.equal(playlist.at(-1).recording.durationSeconds, 10.017);
+  for (const item of playlist) {
+    assert(item.recording.durationSeconds >= 0.1, 'Every fragment must satisfy API min 0.1s');
+    assert(item.recording.durationSeconds <= 30, 'Every fragment must satisfy API max 30s');
+  }
+});

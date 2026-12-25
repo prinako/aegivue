@@ -2,7 +2,7 @@
 // This does not infer codec compatibility or compress wall-clock gaps.
 class AegivueTimelineLookahead {
   constructor(coordinator, { aheadSeconds = 30, behindSeconds = 20,
-      onError = () => {} } = {}) {
+      onError = () => {}, now = () => Date.now() } = {}) {
     if (!coordinator || typeof coordinator.enqueue !== 'function')
       throw new TypeError('Coordinator required');
     if (!(aheadSeconds > 0 && behindSeconds >= 0))
@@ -11,11 +11,14 @@ class AegivueTimelineLookahead {
     this.aheadSeconds = aheadSeconds;
     this.behindSeconds = behindSeconds;
     this.onError = onError;
+    this.now = now;
     this.items = [];
     this.nextIndex = 0;
     this.inFlight = false;
     this.generation = 0;
     this.disposed = false;
+    this.retryAfterMs = 0;
+    this.consecutiveFailures = 0;
   }
 
   setPlaylist(items) {
@@ -31,12 +34,40 @@ class AegivueTimelineLookahead {
     this.generation++;
     this.items = items.slice();
     this.nextIndex = 0;
+    this.retryAfterMs = 0;
+    this.consecutiveFailures = 0;
+  }
+
+  _isPermanentError(error) {
+    const status = error?.status;
+    if (typeof status === 'number' && status >= 400 && status < 500) return true;
+    const message = error instanceof Error ? error.message : String(error ?? '');
+    return /already covered|outside timeline/i.test(message);
+  }
+
+  _handleFetchFailure(error) {
+    if (this._isPermanentError(error)) {
+      this.nextIndex++;
+      this.consecutiveFailures = 0;
+      this.retryAfterMs = 0;
+    } else {
+      this.consecutiveFailures++;
+      if (this.consecutiveFailures >= 3) {
+        this.nextIndex++;
+        this.consecutiveFailures = 0;
+        this.retryAfterMs = 0;
+      } else {
+        const delayMs = Math.min(8000, 1000 * (2 ** (this.consecutiveFailures - 1)));
+        this.retryAfterMs = this.now() + delayMs;
+      }
+    }
+    this.onError(error);
   }
 
   tick(playhead) {
     if (this.disposed || !Number.isFinite(playhead) || playhead < 0) return;
     this.coordinator.stream?.trim(playhead);
-    if (this.inFlight) return;
+    if (this.inFlight || this.now() < this.retryAfterMs) return;
     // Skip windows entirely behind the current playhead, without collapsing
     // genuine gaps in the recording timeline.
     while (this.nextIndex < this.items.length &&
@@ -49,10 +80,14 @@ class AegivueTimelineLookahead {
       .then(() => {
         if (!this.disposed && this.generation === version) {
           this.nextIndex++;
+          this.consecutiveFailures = 0;
+          this.retryAfterMs = 0;
         }
       })
       .catch((error) => {
-        if (!this.disposed && this.generation === version) this.onError(error);
+        if (!this.disposed && this.generation === version) {
+          this._handleFetchFailure(error);
+        }
       })
       .finally(() => {
         if (this.generation === version) this.inFlight = false;
@@ -64,6 +99,8 @@ class AegivueTimelineLookahead {
     this.generation++;
     this.nextIndex = 0;
     this.inFlight = false;
+    this.retryAfterMs = 0;
+    this.consecutiveFailures = 0;
     await this.coordinator.reset?.();
     this.coordinator.seekTo?.(targetSeconds);
   }

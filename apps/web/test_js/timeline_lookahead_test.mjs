@@ -94,3 +94,72 @@ test('resolvePlaybackPosition reports explicit wall-clock gaps without compressi
   });
   scheduler.dispose();
 });
+
+test('skips past permanent 4xx fragment errors instead of retrying forever', async () => {
+  const calls = [];
+  const errors = [];
+  const coordinator = {
+    enqueue: async (r) => {
+      calls.push(r.id);
+      if (r.id === 'bad') {
+        const err = new Error('Fragment request failed (HTTP 400)');
+        err.status = 400;
+        throw err;
+      }
+    },
+    stream: { trim: () => {} },
+  };
+  const scheduler = new Lookahead(coordinator, {
+    aheadSeconds: 20,
+    onError: (e) => errors.push(e.message),
+  });
+  scheduler.setPlaylist([
+    { start: 0, end: 10, recording: { id: 'bad' } },
+    { start: 10, end: 20, recording: { id: 'good' } },
+  ]);
+
+  scheduler.tick(0);
+  await settle();
+  scheduler.tick(1);
+  await settle();
+
+  assert.deepEqual(calls, ['bad', 'good']);
+  assert.equal(errors.length, 1);
+  scheduler.dispose();
+});
+
+test('backs off transient 503 errors instead of hammering every tick', async () => {
+  const calls = [];
+  let now = 1000;
+  const coordinator = {
+    enqueue: async (r) => {
+      calls.push(r.id);
+      const err = new Error('Fragment request failed (HTTP 503)');
+      err.status = 503;
+      throw err;
+    },
+    stream: { trim: () => {} },
+  };
+  const scheduler = new Lookahead(coordinator, {
+    aheadSeconds: 20,
+    now: () => now,
+  });
+  scheduler.setPlaylist([{ start: 0, end: 10, recording: { id: 'busy' } }]);
+
+  scheduler.tick(0);
+  await settle();
+  assert.deepEqual(calls, ['busy']);
+
+  // Immediate next tick within backoff window must not retry
+  now += 200;
+  scheduler.tick(0.2);
+  await settle();
+  assert.deepEqual(calls, ['busy']);
+
+  // After backoff expires, retry is allowed
+  now += 1500;
+  scheduler.tick(1.7);
+  await settle();
+  assert.deepEqual(calls, ['busy', 'busy']);
+  scheduler.dispose();
+});

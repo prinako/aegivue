@@ -45,6 +45,7 @@ day-two operations, architecture, and contribution workflows.
 | Operations | [Troubleshooting](operations/troubleshooting.md) | Symptom-first incident checks and diagnostic commands |
 | Architecture | [System overview](architecture/overview.md) | Service data flows, Flutter feature structure, trust boundaries, storage, and failure isolation |
 | Architecture | [ADR 0001](architecture/0001-service-boundaries.md) | Rationale for the current service boundaries |
+| Architecture | [Scaling limits](architecture/scaling-limits.md) | Current limits, 100-camera bottlenecks, and prioritized scaling roadmap |
 | Development | [Development setup](development/getting-started.md) | Toolchains, local stack, tests, formatting, and migrations |
 | Development | [Agent skills](development/agent-skills.md) | Reviewed project-scoped skills, installation, and update policy |
 
