@@ -54,7 +54,42 @@ class AegivueTimelineLookahead {
       .catch((error) => {
         if (!this.disposed && this.generation === version) this.onError(error);
       })
-      .finally(() => { this.inFlight = false; });
+      .finally(() => {
+        if (this.generation === version) this.inFlight = false;
+      });
+  }
+
+  async seek(targetSeconds) {
+    if (this.disposed || !Number.isFinite(targetSeconds) || targetSeconds < 0) return;
+    this.generation++;
+    this.nextIndex = 0;
+    this.inFlight = false;
+    await this.coordinator.reset?.();
+    this.coordinator.seekTo?.(targetSeconds);
+  }
+
+  resolvePlaybackPosition(playhead) {
+    if (!Number.isFinite(playhead) || playhead < 0) {
+      return { inGap: false, ended: true };
+    }
+    let previousEnd = 0;
+    for (const item of this.items) {
+      if (playhead >= item.start && playhead < item.end) {
+        return { inGap: false, ended: false, item };
+      }
+      if (playhead < item.start) {
+        return {
+          inGap: true,
+          ended: false,
+          gapStart: previousEnd,
+          gapEnd: item.start,
+          nextPlayhead: item.start,
+          nextItem: item,
+        };
+      }
+      previousEnd = item.end;
+    }
+    return { inGap: false, ended: true };
   }
 
   dispose() {

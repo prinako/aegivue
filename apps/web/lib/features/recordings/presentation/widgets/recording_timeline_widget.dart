@@ -7,9 +7,11 @@ import 'package:aegivue/features/recordings/domain/recording_timeline_interval.d
 import 'package:aegivue/features/recordings/presentation/models/recording_camera_playback_session.dart';
 import 'package:aegivue/features/recordings/presentation/models/recording_playback.dart';
 import 'package:aegivue/features/recordings/presentation/models/recording_playback_command.dart';
+import 'package:aegivue/features/recordings/presentation/models/timeline_stream_config.dart';
 import 'package:aegivue/features/recordings/presentation/view_models/recording_timeline_view_model.dart';
 import 'package:aegivue/features/recordings/presentation/widgets/selected_recording_card.dart';
 import 'package:aegivue/features/recordings/presentation/widgets/recording_player.dart';
+import 'package:aegivue/features/recordings/presentation/widgets/timeline_stream_player.dart';
 import 'package:flutter/material.dart';
 
 part 'recording_timeline_layout.dart';
@@ -26,6 +28,7 @@ class RecordingTimelineWidget extends StatefulWidget {
     this.camerasLoading = false,
     this.cameraError,
     this.now = DateTime.now,
+    this.enableContinuousStreaming,
   });
 
   final RecordingTimelineViewModel viewModel;
@@ -34,6 +37,7 @@ class RecordingTimelineWidget extends StatefulWidget {
   final bool camerasLoading;
   final Object? cameraError;
   final DateTime Function() now;
+  final bool? enableContinuousStreaming;
 
   @override
   State<RecordingTimelineWidget> createState() =>
@@ -44,6 +48,7 @@ class _RecordingTimelineWidgetState extends State<RecordingTimelineWidget> {
   Timer? _clockTimer;
   final Map<String, RecordingPlayerController> _playerControllers = {};
   final Set<String> _mutedCameraIds = {};
+  final Set<String> _fallbackCameraIds = {};
 
   @override
   void initState() {
@@ -95,6 +100,32 @@ class _RecordingTimelineWidgetState extends State<RecordingTimelineWidget> {
   RecordingPlayerController _controller(String cameraId) =>
       _playerControllers.putIfAbsent(cameraId, RecordingPlayerController.new);
 
+  bool _useContinuousStreamingFor(String cameraId) =>
+      (widget.enableContinuousStreaming ??
+          TimelineStreamPlayer.isSupportedInBrowser()) &&
+      !_fallbackCameraIds.contains(cameraId);
+
+  TimelineStreamConfig? _streamConfigFor(
+    String cameraId,
+    RecordingCameraPlaybackSession session,
+  ) {
+    if (!_useContinuousStreamingFor(cameraId)) return null;
+    final intervals = widget.viewModel.items.where(
+      (item) => item.cameraId == cameraId,
+    );
+    return TimelineStreamConfig.fromIntervals(
+      intervals: intervals,
+      initialTimestampUtc: session.timestamp,
+      autoplay: widget.viewModel.playing,
+    );
+  }
+
+  void _handleFallback(String cameraId) {
+    if (_fallbackCameraIds.add(cameraId) && mounted) {
+      setState(() {});
+    }
+  }
+
   void _handlePlaybackCommand() {
     final command = widget.viewModel.playbackCommand.value;
     if (command == null) return;
@@ -111,7 +142,13 @@ class _RecordingTimelineWidgetState extends State<RecordingTimelineWidget> {
           entry.value.pause();
         case RecordingPlaybackCommandType.seek:
           final session = widget.viewModel.sessions[entry.key];
-          if (session != null) entry.value.seek(session.offset);
+          if (session == null) continue;
+          final streamConfig = _streamConfigFor(entry.key, session);
+          entry.value.seek(
+            streamConfig != null
+                ? streamConfig.timelinePositionFor(session.timestamp)
+                : session.offset,
+          );
       }
     }
   }
@@ -119,7 +156,17 @@ class _RecordingTimelineWidgetState extends State<RecordingTimelineWidget> {
   void _handlePlaybackCorrection() {
     final correction = widget.viewModel.playbackCorrection.value;
     if (correction == null) return;
-    _playerControllers[correction.cameraId]?.seek(correction.position);
+    final session = widget.viewModel.sessions[correction.cameraId];
+    final streamConfig = session == null
+        ? null
+        : _streamConfigFor(correction.cameraId, session);
+    final interval = session?.interval;
+    final position = streamConfig != null && interval != null
+        ? streamConfig.timelinePositionFor(
+            interval.startTime.toUtc().add(correction.position),
+          )
+        : correction.position;
+    _playerControllers[correction.cameraId]?.seek(position);
   }
 
   void _toggleMuted(String cameraId) {
@@ -177,8 +224,10 @@ class _RecordingTimelineWidgetState extends State<RecordingTimelineWidget> {
                   viewModel: viewModel,
                   rows: rows,
                   controllerFor: _controller,
+                  streamConfigFor: _streamConfigFor,
                   mutedCameraIds: _mutedCameraIds,
                   onToggleMuted: _toggleMuted,
+                  onFallback: _handleFallback,
                   onSetExpiry: widget.onSetExpiry,
                 ),
               ],

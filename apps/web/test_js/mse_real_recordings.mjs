@@ -4,10 +4,12 @@ import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, firefox } from 'playwright';
 
 // Explicit opt-in: node apps/web/test_js/mse_real_recordings.mjs first.mp4 second.mp4
 // AEGIVUE_MSE_MIME must be based on the actual H.264 decoder configuration.
+// Optional: AEGIVUE_MSE_BROWSER=chrome|firefox (default: chrome).
+const browserName = (process.env.AEGIVUE_MSE_BROWSER ?? 'chrome').toLowerCase();
 const [firstInput, secondInput] = process.argv.slice(2);
 const mimeType = process.env.AEGIVUE_MSE_MIME;
 if (!firstInput || !secondInput || !mimeType) {
@@ -80,8 +82,16 @@ try {
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const address = server.address();
   assert(address && typeof address !== 'string');
-  browser = await chromium.launch({ channel: 'chrome', headless: true,
-    args: ['--autoplay-policy=no-user-gesture-required'] });
+  browser = browserName === 'firefox'
+    ? await firefox.launch({
+        headless: true,
+        firefoxUserPrefs: { 'media.autoplay.default': 0 },
+      })
+    : await chromium.launch({
+        channel: 'chrome',
+        headless: true,
+        args: ['--autoplay-policy=no-user-gesture-required'],
+      });
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.error('Page error:', e));
   await page.goto(`http://127.0.0.1:${address.port}/mse_continuity_harness.html`);
