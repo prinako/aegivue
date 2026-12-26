@@ -32,17 +32,13 @@ class _CameraConnectionFormSectionState
               decoration: const InputDecoration(
                 labelText: 'Host / IP address',
                 hintText: '192.168.30.10',
-                border: OutlineInputBorder(),
               ),
               validator: CameraFormValidators.requiredText,
             ),
             TextFormField(
               controller: data.port,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'RTSP port',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'RTSP port'),
               validator: (value) =>
                   CameraFormValidators.integer(value, min: 1, max: 65535),
             ),
@@ -53,10 +49,7 @@ class _CameraConnectionFormSectionState
           children: [
             TextFormField(
               controller: data.username,
-              decoration: const InputDecoration(
-                labelText: 'Username',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Username'),
             ),
             TextFormField(
               controller: data.password,
@@ -66,7 +59,7 @@ class _CameraConnectionFormSectionState
                 helperText: data.editing
                     ? 'Leave blank to keep the current password.'
                     : null,
-                border: const OutlineInputBorder(),
+                helperMaxLines: 3,
                 suffixIcon: IconButton(
                   tooltip: _obscurePassword ? 'Show password' : 'Hide password',
                   onPressed: () =>
@@ -85,7 +78,6 @@ class _CameraConnectionFormSectionState
           decoration: const InputDecoration(
             labelText: 'Main stream path',
             hintText: '/Streaming/Channels/101',
-            border: OutlineInputBorder(),
           ),
           validator: CameraFormValidators.stream,
         ),
@@ -95,8 +87,8 @@ class _CameraConnectionFormSectionState
           decoration: const InputDecoration(
             labelText: 'Sub stream path',
             hintText: '/Streaming/Channels/102',
-            border: OutlineInputBorder(),
             helperText: 'Optional now; recommended for future motion analysis.',
+            helperMaxLines: 3,
           ),
           validator: CameraFormValidators.optionalStream,
         ),
