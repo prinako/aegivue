@@ -7,7 +7,7 @@ COPY web ./web
 COPY assets ./assets
 RUN flutter build web --release
 
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 ENV PUID=1000 \
     PGID=1000
 COPY nginx.conf /etc/nginx/conf.d/default.conf
