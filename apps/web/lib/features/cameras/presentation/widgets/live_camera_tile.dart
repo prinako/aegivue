@@ -24,29 +24,10 @@ class LiveCameraTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  LiveCameraView(cameraId: camera.id, online: online),
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Padding(
-                        padding: EdgeInsets.all(6),
-                        child: Icon(Icons.fullscreen_rounded, size: 18),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              child: LiveCameraView(cameraId: camera.id, online: online),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
               child: Row(
                 children: [
                   CircleAvatar(radius: 4, backgroundColor: stateColor),
@@ -55,11 +36,30 @@ class LiveCameraTile extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          camera.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                camera.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (camera.recording.enabled) ...[
+                              const SizedBox(width: 8),
+                              const Text(
+                                'REC',
+                                style: TextStyle(
+                                  color: Color(0xFFFF6C78),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -72,15 +72,11 @@ class LiveCameraTile extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (camera.recording.enabled)
-                    const Text(
-                      'REC',
-                      style: TextStyle(
-                        color: Color(0xFFFF6C78),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                  IconButton(
+                    tooltip: 'Open fullscreen',
+                    onPressed: onTap,
+                    icon: const Icon(Icons.fullscreen_rounded, size: 19),
+                  ),
                 ],
               ),
             ),

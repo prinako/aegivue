@@ -111,6 +111,136 @@ test('a stale WHEP response deletes the server session', async () => {
   assert.equal(player.whepSession, null);
 });
 
+test('pauses playback when the document becomes hidden and resumes when visible again', async () => {
+  const doc = createFakeDocument();
+  globalThis.document = doc;
+  const previousObserver = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = undefined;
+
+  const player = createConnectedPlayer('front-door');
+  const events = [];
+  player.start = () => events.push('start');
+  player.stop = () => events.push('stop');
+
+  try {
+    player.connectedCallback();
+    assert.deepEqual(events, ['start']);
+
+    doc.setHidden(true);
+    assert.deepEqual(events, ['start', 'stop']);
+
+    doc.setHidden(false);
+    assert.deepEqual(events, ['start', 'stop', 'start']);
+
+    player.disconnectedCallback();
+    assert.equal(doc.listenerCount('visibilitychange'), 0);
+  } finally {
+    globalThis.IntersectionObserver = previousObserver;
+    delete globalThis.document;
+  }
+});
+
+test('waits for intersection visibility and stops when scrolled out of view', async () => {
+  const doc = createFakeDocument();
+  globalThis.document = doc;
+  const observerHarness = createFakeIntersectionObserver();
+  const previousObserver = globalThis.IntersectionObserver;
+  globalThis.IntersectionObserver = observerHarness.Observer;
+
+  const player = createConnectedPlayer('front-door');
+  const events = [];
+  player.start = () => events.push('start');
+  player.stop = () => events.push('stop');
+
+  try {
+    player.connectedCallback();
+    assert.deepEqual(events, []);
+    assert.equal(observerHarness.observed.length, 1);
+
+    observerHarness.emit(player, false);
+    assert.deepEqual(events, []);
+
+    observerHarness.emit(player, true);
+    assert.deepEqual(events, ['start']);
+
+    observerHarness.emit(player, false);
+    assert.deepEqual(events, ['start', 'stop']);
+
+    player.disconnectedCallback();
+    assert.equal(observerHarness.disconnected, 1);
+  } finally {
+    globalThis.IntersectionObserver = previousObserver;
+    delete globalThis.document;
+  }
+});
+
+function createConnectedPlayer(cameraId) {
+  const player = new LivePlayer();
+  player.isConnected = true;
+  player.getAttribute = (name) => (name === 'camera-id' ? cameraId : null);
+  player.render = () => {
+    player.video = {
+      pause() {},
+      removeAttribute() {},
+      load() {},
+    };
+    player.state = { style: {}, textContent: '' };
+  };
+  return player;
+}
+
+function createFakeDocument() {
+  const listeners = new Map();
+  return {
+    hidden: false,
+    addEventListener(type, listener) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(listener);
+    },
+    removeEventListener(type, listener) {
+      listeners.get(type)?.delete(listener);
+    },
+    listenerCount(type) {
+      return listeners.get(type)?.size ?? 0;
+    },
+    setHidden(value) {
+      this.hidden = value;
+      for (const listener of listeners.get('visibilitychange') ?? []) {
+        listener();
+      }
+    },
+  };
+}
+
+function createFakeIntersectionObserver() {
+  const observed = [];
+  let callback = null;
+  let disconnected = 0;
+
+  class Observer {
+    constructor(cb) {
+      callback = cb;
+    }
+    observe(target) {
+      observed.push(target);
+    }
+    disconnect() {
+      disconnected++;
+    }
+  }
+
+  return {
+    Observer,
+    observed,
+    get disconnected() {
+      return disconnected;
+    },
+    emit(target, isIntersecting) {
+      callback?.([{ target, isIntersecting }]);
+    },
+  };
+}
+
 class FakePeer {
   constructor() {
     this.iceGatheringState = 'complete';

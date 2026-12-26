@@ -7,13 +7,15 @@ import 'package:aegivue/features/cameras/presentation/widgets/camera_details_for
 import 'package:aegivue/features/cameras/presentation/widgets/camera_motion_form_section.dart';
 import 'package:aegivue/features/cameras/presentation/widgets/camera_recording_form_section.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 class CameraSettingsPage extends StatefulWidget {
   static const id = 'cameras-sttings';
-  const CameraSettingsPage({super.key, this.camera});
+  const CameraSettingsPage({super.key, this.camera, this.onDeepLinkSaved});
 
   final Camera? camera;
+  final ValueChanged<Camera>? onDeepLinkSaved;
 
   @override
   State<CameraSettingsPage> createState() => _CameraSettingsPageState();
@@ -52,7 +54,16 @@ class _CameraSettingsPageState extends State<CameraSettingsPage> {
     final saved = await viewModel.save(_formData.toConfiguration());
     if (!mounted) return;
     if (saved) {
-      Navigator.of(context).pop(true);
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.pop(true);
+      } else {
+        final savedCamera = viewModel.savedCamera;
+        if (savedCamera != null) {
+          widget.onDeepLinkSaved?.call(savedCamera);
+        }
+        GoRouter.maybeOf(context)?.go('/');
+      }
       return;
     }
 
@@ -70,9 +81,17 @@ class _CameraSettingsPageState extends State<CameraSettingsPage> {
     final saving = context.select<CameraEditorViewModel, bool>(
       (viewModel) => viewModel.saving,
     );
+    final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
       appBar: AppBar(
+        leading: canPop
+            ? null
+            : IconButton(
+                tooltip: 'Back',
+                onPressed: () => GoRouter.maybeOf(context)?.go('/'),
+                icon: const Icon(Icons.arrow_back),
+              ),
         title: Text(_formData.editing ? 'Camera settings' : 'Add camera'),
       ),
       body: Form(

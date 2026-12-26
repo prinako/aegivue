@@ -2,6 +2,7 @@ import 'package:aegivue/core/utils/formatters.dart';
 import 'package:aegivue/features/cameras/domain/camera.dart';
 import 'package:aegivue/features/cameras/presentation/live_camera_view.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 class FullscreenLiveCameraPage extends StatelessWidget {
   const FullscreenLiveCameraPage({super.key, required this.camera});
@@ -11,11 +12,19 @@ class FullscreenLiveCameraPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final online = camera.runtimeState == 'online';
+    final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
+        leading: canPop
+            ? null
+            : IconButton(
+                tooltip: 'Back',
+                onPressed: () => GoRouter.maybeOf(context)?.go('/live'),
+                icon: const Icon(Icons.arrow_back),
+              ),
         title: Text(camera.name),
         actions: [
           Padding(
