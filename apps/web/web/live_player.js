@@ -9,22 +9,89 @@ class AegivueLivePlayer extends HTMLElement {
     this.whepAbortController = null;
     this.video = null;
     this.generation = 0;
+    this.active = false;
+    this.isVisible = true;
+    this.intersectionObserver = null;
+    this.handleVisibilityChange = () => this.syncPlaybackState();
     this.attachShadow({ mode: 'open' });
   }
 
   connectedCallback() {
     this.render();
-    this.start();
+    this.attachLifecycleObservers();
+    this.syncPlaybackState();
   }
 
   disconnectedCallback() {
+    this.detachLifecycleObservers();
+    this.active = false;
     this.stop();
   }
 
   attributeChangedCallback(name, oldValue, newValue) {
     if (name === 'camera-id' && oldValue !== newValue && this.isConnected) {
-      this.stop();
+      if (this.active) {
+        this.active = false;
+        this.stop();
+      }
+      this.syncPlaybackState();
+    }
+  }
+
+  isDocumentHidden() {
+    return typeof document !== 'undefined' && Boolean(document.hidden);
+  }
+
+  attachLifecycleObservers() {
+    this.detachLifecycleObservers();
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.addEventListener === 'function'
+    ) {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof IntersectionObserver === 'function') {
+      this.isVisible = false;
+      this.intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1];
+          if (!entry) return;
+          this.isVisible = Boolean(entry.isIntersecting);
+          this.syncPlaybackState();
+        },
+        { threshold: 0.01 },
+      );
+      this.intersectionObserver.observe(this);
+    } else {
+      this.isVisible = true;
+    }
+  }
+
+  detachLifecycleObservers() {
+    if (
+      typeof document !== 'undefined' &&
+      typeof document.removeEventListener === 'function'
+    ) {
+      document.removeEventListener(
+        'visibilitychange',
+        this.handleVisibilityChange,
+      );
+    }
+    if (this.intersectionObserver) {
+      this.intersectionObserver.disconnect();
+      this.intersectionObserver = null;
+    }
+  }
+
+  syncPlaybackState() {
+    const shouldPlay =
+      Boolean(this.isConnected) && !this.isDocumentHidden() && this.isVisible;
+    if (shouldPlay === this.active) return;
+    this.active = shouldPlay;
+    if (shouldPlay) {
       this.start();
+    } else {
+      this.stop();
     }
   }
 
