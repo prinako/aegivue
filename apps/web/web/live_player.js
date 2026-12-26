@@ -166,12 +166,7 @@ class AegivueLivePlayer extends HTMLElement {
       throw new Error(`WHEP returned HTTP ${response.status}`);
     }
 
-    const location = response.headers.get('Location');
-    let session = null;
-    if (location) {
-      const parsed = new URL(location, window.location.origin);
-      session = `/webrtc${parsed.pathname}`;
-    }
+    const session = this.resolveWhepSessionPath(response.headers.get('Location'));
 
     const answer = result.text;
     if (generation !== this.generation) {
@@ -272,21 +267,47 @@ class AegivueLivePlayer extends HTMLElement {
     if (this.state) this.state.style.display = 'none';
   }
 
-  cleanupPeer() {
-    if (this.peer) {
-      this.peer.ontrack = null;
-      this.peer.onconnectionstatechange = null;
-      this.peer.close();
-      this.peer = null;
+  resolveWhepSessionPath(location) {
+    if (!location) return null;
+    const parsed = new URL(location, window.location.origin);
+    if (parsed.pathname.startsWith('/webrtc/')) return parsed.pathname;
+    return `/webrtc${parsed.pathname}`;
+  }
+
+  cleanupPeer(closeDelayMs = 500) {
+    const peer = this.peer;
+    const session = this.whepSession;
+    this.peer = null;
+    this.whepSession = null;
+
+    if (peer) {
+      peer.ontrack = null;
+      peer.onconnectionstatechange = null;
     }
-    if (this.whepSession) {
-      this.deleteWhepSession(this.whepSession);
-      this.whepSession = null;
+
+    if (!session || peer?.connectionState === 'closed') {
+      peer?.close();
+      return;
     }
+
+    const deleting = this.deleteWhepSession(session);
+    if (!peer) return;
+
+    let closed = false;
+    const closeOnce = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      peer.close();
+    };
+    const timer = setTimeout(closeOnce, closeDelayMs);
+    deleting.finally(closeOnce);
   }
 
   deleteWhepSession(session) {
-    fetch(session, { method: 'DELETE', keepalive: true }).catch(() => {});
+    return fetch(session, { method: 'DELETE', keepalive: true }).catch(
+      () => {},
+    );
   }
 
   stop() {
