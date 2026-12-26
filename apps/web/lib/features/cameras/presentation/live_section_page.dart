@@ -17,7 +17,7 @@ class LiveSectionPage extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (cameras.error != null && !cameras.loaded) {
-      return AppErrorStateWidget(onRetry: cameras.load);
+      return AppErrorStateWidget(onRetry: cameras.load, error: cameras.error);
     }
     return LiveStreamScope(
       active: DashboardSectionScope.isSelected(context, 1),
