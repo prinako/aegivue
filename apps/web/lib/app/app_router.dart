@@ -92,7 +92,10 @@ class _FullscreenLiveCameraRoute extends StatelessWidget {
         return _FallbackScaffold(
           fallbackLocation: '/live',
           backgroundColor: Colors.black,
-          body: AppErrorStateWidget(onRetry: cameras.load),
+          body: AppErrorStateWidget(
+            onRetry: cameras.load,
+            error: cameras.error,
+          ),
         );
       }
       return const _FallbackScaffold(
@@ -129,7 +132,10 @@ class _CameraEditorRoute extends StatelessWidget {
         if (cameras.error != null) {
           return _FallbackScaffold(
             fallbackLocation: '/',
-            body: AppErrorStateWidget(onRetry: cameras.load),
+            body: AppErrorStateWidget(
+              onRetry: cameras.load,
+              error: cameras.error,
+            ),
           );
         }
         return const _FallbackScaffold(
