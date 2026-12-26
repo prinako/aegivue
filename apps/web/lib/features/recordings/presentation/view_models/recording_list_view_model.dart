@@ -23,7 +23,7 @@ class RecordingListViewModel extends ChangeNotifier {
   DateTime? _from;
   DateTime? _to;
   Set<String> _cameraIds = const {};
-  Future<void>? _expiryOperation;
+  Future<Recording>? _expiryOperation;
   bool _disposed = false;
 
   List<Recording> get items => _items;
@@ -147,7 +147,7 @@ class RecordingListViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> setExpiry(Recording recording, DateTime? expiresAt) {
+  Future<Recording> setExpiry(Recording recording, DateTime? expiresAt) {
     final currentOperation = _expiryOperation;
     if (currentOperation != null) return currentOperation;
     final operation = _setExpiry(recording, expiresAt);
@@ -155,7 +155,7 @@ class RecordingListViewModel extends ChangeNotifier {
     return operation;
   }
 
-  Future<void> _setExpiry(Recording recording, DateTime? expiresAt) async {
+  Future<Recording> _setExpiry(Recording recording, DateTime? expiresAt) async {
     ++_reloadGeneration;
     _loading = false;
     _loadingMore = false;
@@ -171,6 +171,7 @@ class RecordingListViewModel extends ChangeNotifier {
         items[index] = updated;
         _items = List<Recording>.unmodifiable(items);
       }
+      return updated;
     } catch (error) {
       _expiryError = error;
       rethrow;

@@ -3,7 +3,9 @@ import 'package:aegivue/features/cameras/presentation/live_stream_scope.dart';
 import 'package:aegivue/features/cameras/presentation/view_models/camera_list_view_model.dart';
 import 'package:aegivue/features/dashboard/presentation/dashboard_page.dart';
 import 'package:aegivue/features/dashboard/presentation/widgets/dashboard_overview.dart';
+import 'package:aegivue/features/recordings/domain/recording.dart';
 import 'package:aegivue/features/recordings/presentation/view_models/recording_list_view_model.dart';
+import 'package:aegivue/features/recordings/presentation/view_models/recording_timeline_view_model.dart';
 import 'package:aegivue/shared/widgets/app_error_state_widget.dart';
 import 'package:aegivue/shared/widgets/app_inline_error_widget.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +29,18 @@ class OverviewSectionPage extends StatelessWidget {
     ]);
   }
 
+  Future<Recording> _setExpiry(
+    BuildContext context,
+    Recording recording,
+    DateTime? expiresAt,
+  ) async {
+    final recordings = context.read<RecordingListViewModel>();
+    final timeline = context.read<RecordingTimelineViewModel>();
+    final updated = await recordings.setExpiry(recording, expiresAt);
+    timeline.updateRecording(updated);
+    return updated;
+  }
+
   @override
   Widget build(BuildContext context) {
     final cameras = context.watch<CameraListViewModel>();
@@ -36,10 +50,13 @@ class OverviewSectionPage extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (cameras.error != null && !cameras.loaded) {
-      return AppErrorStateWidget(onRetry: cameras.load);
+      return AppErrorStateWidget(onRetry: cameras.load, error: cameras.error);
     }
     if (recordings.error != null && !recordings.loaded) {
-      return AppErrorStateWidget(onRetry: recordings.load);
+      return AppErrorStateWidget(
+        onRetry: recordings.load,
+        error: recordings.error,
+      );
     }
     return LiveStreamScope(
       active: DashboardSectionScope.isSelected(context, 0),
@@ -61,6 +78,9 @@ class OverviewSectionPage extends StatelessWidget {
               onAdd: () => _openCamera(context),
               onEdit: (camera) => _openCamera(context, camera),
               onRefresh: () => _refresh(context),
+              onSetExpiry: (recording, expiresAt) =>
+                  _setExpiry(context, recording, expiresAt),
+              updatingExpiry: recordings.updatingExpiry,
             ),
           ),
         ],

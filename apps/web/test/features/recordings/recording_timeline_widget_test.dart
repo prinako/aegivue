@@ -766,6 +766,59 @@ void main() {
     expect(find.byTooltip('Play all cameras'), findsOneWidget);
     viewModel.dispose();
   });
+
+  testWidgets('forwards updatingExpiry to SelectedRecordingCard', (
+    tester,
+  ) async {
+    final interval = _interval('recording-1');
+    final repository = _TimelineRepository()..result = Future.value([interval]);
+    final viewModel = _viewModel(repository);
+    await viewModel.load(cameraIds: {'front-door'});
+    await viewModel.select(interval);
+
+    await tester.pumpWidget(_timeline(viewModel, updatingExpiry: true));
+
+    final card = tester.widget<SelectedRecordingCard>(
+      find.byType(SelectedRecordingCard),
+    );
+    expect(card.updatingExpiry, isTrue);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    viewModel.dispose();
+  });
+
+  testWidgets('closing one camera tile keeps the other camera active', (
+    tester,
+  ) async {
+    final repository = _TimelineRepository()
+      ..result = Future.value([
+        _interval(
+          'front-recording',
+          cameraId: 'front-door',
+          start: DateTime(2026, 10, 18, 12),
+          end: DateTime(2026, 10, 18, 12, 5),
+        ),
+        _interval(
+          'garage-recording',
+          cameraId: 'garage',
+          start: DateTime(2026, 10, 18, 11, 58),
+          end: DateTime(2026, 10, 18, 12, 5),
+        ),
+      ])
+      ..findOverride = (id) => Future.value(
+        _recordingFor(id, id.startsWith('front') ? 'front-door' : 'garage'),
+      );
+    final viewModel = _viewModel(repository);
+    await viewModel.load(cameraIds: {'front-door', 'garage'});
+    await viewModel.seekTo(DateTime(2026, 10, 18, 12, 2));
+    await tester.pumpWidget(_timeline(viewModel));
+
+    expect(find.byType(RecordingPlayer), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Close player').first);
+    await tester.pump();
+
+    expect(find.byType(RecordingPlayer), findsOneWidget);
+    viewModel.dispose();
+  });
 }
 
 RecordingTimelineViewModel _viewModel(_TimelineRepository repository) =>
@@ -778,12 +831,16 @@ Widget _library(RecordingTimelineViewModel viewModel) => MaterialApp(
   home: Scaffold(body: _LibraryHarness(viewModel: viewModel)),
 );
 
-Widget _timeline(RecordingTimelineViewModel viewModel) => MaterialApp(
+Widget _timeline(
+  RecordingTimelineViewModel viewModel, {
+  bool updatingExpiry = false,
+}) => MaterialApp(
   home: Scaffold(
     body: RecordingTimelineWidget(
       viewModel: viewModel,
       cameras: _cameras,
       onSetExpiry: (_) async => true,
+      updatingExpiry: updatingExpiry,
       now: () => DateTime(2026, 10, 18, 12),
     ),
   ),
@@ -830,7 +887,7 @@ class _LibraryHarnessState extends State<_LibraryHarness> {
           recordings: const [],
           onRefresh: () async {},
           onLoadMore: () async {},
-          onSetExpiry: (_, _) async {},
+          onSetExpiry: (_, _) async => null,
           hasMore: false,
           loadingMore: false,
           updatingExpiry: false,

@@ -101,8 +101,8 @@ class _AppHeaderWidgetState extends State<AppHeaderWidget> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  height: 48,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Row(
                     children: [
                       Expanded(child: title),
@@ -111,7 +111,10 @@ class _AppHeaderWidgetState extends State<AppHeaderWidget> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                SizedBox(height: 48, child: actions),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: actions,
+                ),
               ],
             ),
           );

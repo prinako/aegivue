@@ -43,6 +43,7 @@ class RecordingTimelineViewModel extends ChangeNotifier {
   DateTime? _filterTo;
   Set<String> _cameraIds = const {};
   Set<String> _availableCameraIds = const {};
+  final Set<String> _closedCameraIds = {};
   RecordingTimelineZoom _zoom = RecordingTimelineZoom.day;
   Map<String, RecordingCameraPlaybackSession> _sessions = const {};
   DateTime? _sharedTimestampUtc;
@@ -117,11 +118,19 @@ class RecordingTimelineViewModel extends ChangeNotifier {
     DateTime? filterFrom,
     DateTime? filterTo,
     Set<String> cameraIds = const {},
+    DateTime? focusDay,
   }) {
     _filterFrom = filterFrom;
     _filterTo = filterTo;
     _cameraIds = Set.unmodifiable(cameraIds);
-    _focusDateFilter(filterFrom, filterTo);
+    _closedCameraIds.clear();
+    if (focusDay != null) {
+      final localFocus = focusDay.toLocal();
+      _dayStart = _startOfDay(localFocus);
+      _focusWindow(localFocus);
+    } else {
+      _focusDateFilter(filterFrom, filterTo);
+    }
     return _reload();
   }
 
@@ -134,6 +143,7 @@ class RecordingTimelineViewModel extends ChangeNotifier {
     _filterFrom = filterFrom;
     _filterTo = filterTo;
     _cameraIds = Set.unmodifiable(cameraIds);
+    _closedCameraIds.clear();
     if (focusDateFilter) _focusDateFilter(filterFrom, filterTo);
     return _reload();
   }
@@ -246,11 +256,47 @@ class RecordingTimelineViewModel extends ChangeNotifier {
   void clearSelection() {
     _selectionGeneration++;
     pause();
+    _closedCameraIds.clear();
     _sessions = const {};
     _sharedTimestampUtc = null;
     _selectionError = null;
     sessionsListenable.value = const {};
     playback.value = const RecordingPlaybackSnapshot();
+    _notifyListeners();
+  }
+
+  void closeCamera(String cameraId) {
+    if (!_sessions.containsKey(cameraId)) return;
+    final remaining = Map<String, RecordingCameraPlaybackSession>.of(_sessions)
+      ..remove(cameraId);
+    if (remaining.isEmpty ||
+        !remaining.values.any((session) => session.hasFootage)) {
+      clearSelection();
+      return;
+    }
+    _closedCameraIds.add(cameraId);
+    _sessions = Map.unmodifiable(remaining);
+    sessionsListenable.value = _sessions;
+    _updateLegacyPlayback();
+    _notifyListeners();
+  }
+
+  void updateRecording(Recording updated) {
+    if (_disposed) return;
+    _recordingCache[updated.id] = updated;
+    var changed = false;
+    final nextSessions = <String, RecordingCameraPlaybackSession>{};
+    for (final entry in _sessions.entries) {
+      if (entry.value.recording?.id == updated.id) {
+        nextSessions[entry.key] = entry.value.copyWith(recording: updated);
+        changed = true;
+      } else {
+        nextSessions[entry.key] = entry.value;
+      }
+    }
+    if (!changed) return;
+    _sessions = Map.unmodifiable(nextSessions);
+    sessionsListenable.value = _sessions;
     _notifyListeners();
   }
 
@@ -354,6 +400,9 @@ class RecordingTimelineViewModel extends ChangeNotifier {
     if (timestamp == null) return;
     final generation = ++_selectionGeneration;
     _selectionError = null;
+    if (preferredInterval != null) {
+      _closedCameraIds.remove(preferredInterval.cameraId);
+    }
     final cameraIds = _activeCameraIds().toSet();
     if (preferredInterval != null) cameraIds.add(preferredInterval.cameraId);
     final pending = <String, RecordingCameraPlaybackSession>{};
@@ -514,7 +563,11 @@ class RecordingTimelineViewModel extends ChangeNotifier {
         ? _availableCameraIds
         : _items.map((item) => item.cameraId).toSet();
     final sorted = source.toList()..sort();
-    return List.unmodifiable(sorted.take(maximumSimultaneousPlayers));
+    return List.unmodifiable(
+      sorted
+          .take(maximumSimultaneousPlayers)
+          .where((id) => !_closedCameraIds.contains(id)),
+    );
   }
 
   void _focusWindow(DateTime focus) {

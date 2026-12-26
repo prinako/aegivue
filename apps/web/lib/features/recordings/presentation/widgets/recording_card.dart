@@ -9,11 +9,13 @@ class RecordingCard extends StatelessWidget {
     required this.recording,
     required this.selected,
     required this.onTap,
+    this.cameraName,
   });
 
   final Recording recording;
   final bool selected;
   final VoidCallback onTap;
+  final String? cameraName;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +112,7 @@ class RecordingCard extends StatelessWidget {
                         duration,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 10,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -128,7 +130,7 @@ class RecordingCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          recording.cameraId,
+                          cameraName ?? recording.cameraId,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),
@@ -140,7 +142,6 @@ class RecordingCard extends StatelessWidget {
                         onPressed: () => RecordingDownload.start(recording),
                         icon: const Icon(Icons.download_rounded, size: 19),
                       ),
-                      const Icon(Icons.play_circle_outline_rounded, size: 19),
                     ],
                   ),
                   const SizedBox(height: 5),
@@ -156,13 +157,13 @@ class RecordingCard extends StatelessWidget {
                       _MetaChip(recording.container.toUpperCase()),
                       if (resolution != null) _MetaChip(resolution),
                       if (recording.fileSize != null)
-                        _MetaChip(_fileSize(recording.fileSize!)),
+                        _MetaChip(Formatters.fileSize(recording.fileSize!)),
                       _MetaChip(
                         recording.protected
                             ? 'Protected'
                             : recording.expiresAt == null
                             ? 'Keep indefinitely'
-                            : 'Expires ${_expiry(recording.expiresAt!)}',
+                            : 'Expires ${Formatters.expiryDate(recording.expiresAt!)}',
                       ),
                     ],
                   ),
@@ -182,21 +183,6 @@ class RecordingCard extends StatelessWidget {
     final seconds = totalSeconds % 60;
     return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
-
-  static String _fileSize(int bytes) {
-    if (bytes >= 1024 * 1024 * 1024) {
-      return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
-    }
-    if (bytes >= 1024 * 1024) {
-      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-    }
-    return '${(bytes / 1024).toStringAsFixed(0)} KB';
-  }
-
-  static String _expiry(DateTime value) {
-    final local = value.toLocal();
-    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
-  }
 }
 
 class _MetaChip extends StatelessWidget {
@@ -214,7 +200,7 @@ class _MetaChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: const TextStyle(color: Colors.white54, fontSize: 9),
+        style: const TextStyle(color: Colors.white54, fontSize: 11),
       ),
     );
   }

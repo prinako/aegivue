@@ -38,6 +38,7 @@ class _PlaybackWorkspace extends StatelessWidget {
     required this.onToggleMuted,
     required this.onFallback,
     required this.onSetExpiry,
+    required this.updatingExpiry,
   });
 
   final RecordingTimelineViewModel viewModel;
@@ -52,6 +53,7 @@ class _PlaybackWorkspace extends StatelessWidget {
   final ValueChanged<String> onToggleMuted;
   final ValueChanged<String> onFallback;
   final Future<bool> Function(Recording recording) onSetExpiry;
+  final bool updatingExpiry;
 
   @override
   Widget build(
@@ -88,31 +90,36 @@ class _PlaybackWorkspace extends StatelessWidget {
                   runSpacing: 12,
                   children: [
                     for (final cameraId in viewModel.activeCameraIds)
-                      SizedBox(
-                        width: width,
-                        child: _CameraPlaybackTile(
-                          key: ValueKey('camera-playback-$cameraId'),
-                          cameraId: cameraId,
-                          session: sessions[cameraId],
-                          streamConfig: sessions[cameraId] == null
-                              ? null
-                              : streamConfigFor(cameraId, sessions[cameraId]!),
-                          cameraName: _cameraName(cameraId, rows),
-                          controller: controllerFor(cameraId),
-                          muted: mutedCameraIds.contains(cameraId),
-                          playing: viewModel.playing,
-                          onToggleMuted: () => onToggleMuted(cameraId),
-                          onFallback: () => onFallback(cameraId),
-                          onPlaybackEvent: (recordingId, event) =>
-                              viewModel.handleCameraPlaybackEvent(
-                                cameraId,
-                                recordingId,
-                                event,
-                              ),
-                          onSetExpiry: onSetExpiry,
-                          onClose: viewModel.clearSelection,
+                      if (sessions.containsKey(cameraId))
+                        SizedBox(
+                          width: width,
+                          child: _CameraPlaybackTile(
+                            key: ValueKey('camera-playback-$cameraId'),
+                            cameraId: cameraId,
+                            session: sessions[cameraId],
+                            streamConfig: sessions[cameraId] == null
+                                ? null
+                                : streamConfigFor(
+                                    cameraId,
+                                    sessions[cameraId]!,
+                                  ),
+                            cameraName: _cameraName(cameraId, rows),
+                            controller: controllerFor(cameraId),
+                            muted: mutedCameraIds.contains(cameraId),
+                            playing: viewModel.playing,
+                            onToggleMuted: () => onToggleMuted(cameraId),
+                            onFallback: () => onFallback(cameraId),
+                            onPlaybackEvent: (recordingId, event) =>
+                                viewModel.handleCameraPlaybackEvent(
+                                  cameraId,
+                                  recordingId,
+                                  event,
+                                ),
+                            onSetExpiry: onSetExpiry,
+                            updatingExpiry: updatingExpiry,
+                            onClose: () => viewModel.closeCamera(cameraId),
+                          ),
                         ),
-                      ),
                   ],
                 );
               },
@@ -185,6 +192,7 @@ class _CameraPlaybackTile extends StatelessWidget {
     required this.onFallback,
     required this.onPlaybackEvent,
     required this.onSetExpiry,
+    required this.updatingExpiry,
     required this.onClose,
   });
 
@@ -200,6 +208,7 @@ class _CameraPlaybackTile extends StatelessWidget {
   final void Function(String recordingId, RecordingPlaybackEvent event)
   onPlaybackEvent;
   final Future<bool> Function(Recording recording) onSetExpiry;
+  final bool updatingExpiry;
   final VoidCallback onClose;
 
   @override
@@ -251,7 +260,7 @@ class _CameraPlaybackTile extends StatelessWidget {
         ),
         onSetExpiry: recording.protected ? null : () => onSetExpiry(recording),
         onClose: onClose,
-        updatingExpiry: false,
+        updatingExpiry: updatingExpiry,
       );
     }
     return Card(

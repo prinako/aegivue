@@ -3,6 +3,7 @@ import 'package:aegivue/features/cameras/domain/camera_connection.dart';
 import 'package:aegivue/features/cameras/domain/camera_motion_config.dart';
 import 'package:aegivue/features/cameras/domain/camera_recording_config.dart';
 import 'package:aegivue/features/cameras/presentation/camera_form_data.dart';
+import 'package:aegivue/features/cameras/presentation/camera_form_validators.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -58,6 +59,100 @@ void main() {
 
     data.subStream.text = '/Streaming/Channels/102';
     expect(data.missingMotionSubStream, isFalse);
+  });
+
+  test(
+    'hasChanges compares trimmed text, password, and flags against snapshot',
+    () {
+      final editData = CameraFormData.fromCamera(_camera());
+      addTearDown(editData.dispose);
+
+      expect(editData.hasChanges, isFalse);
+
+      editData.name.text = '  Front Door  ';
+      editData.port.text = ' 8554 ';
+      expect(editData.hasChanges, isFalse);
+
+      editData.name.text = 'Back Door';
+      expect(editData.hasChanges, isTrue);
+      editData.name.text = 'Front Door';
+      expect(editData.hasChanges, isFalse);
+
+      editData.password.text = 'secret';
+      expect(editData.hasChanges, isTrue);
+      editData.password.text = '';
+      expect(editData.hasChanges, isFalse);
+
+      editData.enabled = false;
+      expect(editData.hasChanges, isTrue);
+      editData.enabled = true;
+      expect(editData.hasChanges, isFalse);
+
+      editData.motionSensitivity = 0.5;
+      expect(editData.hasChanges, isTrue);
+
+      final newData = CameraFormData.fromCamera(null);
+      addTearDown(newData.dispose);
+      expect(newData.hasChanges, isFalse);
+      newData.id.text = 'side-gate';
+      expect(newData.hasChanges, isTrue);
+    },
+  );
+
+  test(
+    'toConfiguration trims surrounding whitespace around numeric fields',
+    () {
+      final data = CameraFormData.fromCamera(null);
+      addTearDown(data.dispose);
+
+      data.id.text = '  front-door  ';
+      data.name.text = '  Front Door  ';
+      data.host.text = ' 192.168.1.10 ';
+      data.port.text = ' 8554 ';
+      data.username.text = ' operator ';
+      data.mainStream.text = ' /stream1 ';
+      data.subStream.text = ' /stream2 ';
+      data.preEvent.text = ' 7 ';
+      data.postEvent.text = ' 25 ';
+      data.retentionDays.text = ' 14 ';
+      data.motionFps.text = ' 6.5 ';
+
+      final configuration = data.toConfiguration();
+
+      expect(configuration.id, 'front-door');
+      expect(configuration.name, 'Front Door');
+      expect(configuration.host, '192.168.1.10');
+      expect(configuration.port, 8554);
+      expect(configuration.username, 'operator');
+      expect(configuration.mainStream, '/stream1');
+      expect(configuration.subStream, '/stream2');
+      expect(configuration.preEventSeconds, 7);
+      expect(configuration.postEventSeconds, 25);
+      expect(configuration.recordingRetentionDays, 14);
+      expect(configuration.motionFps, 6.5);
+    },
+  );
+
+  test('validators trim surrounding whitespace consistently', () {
+    expect(CameraFormValidators.cameraId('  front-door  '), isNull);
+    expect(CameraFormValidators.cameraId('   '), 'Required');
+    expect(CameraFormValidators.stream('  /stream1  '), isNull);
+    expect(
+      CameraFormValidators.stream('  stream1  '),
+      'Stream path must start with /',
+    );
+    expect(CameraFormValidators.optionalStream('   '), isNull);
+    expect(CameraFormValidators.optionalStream('  /stream2  '), isNull);
+    expect(CameraFormValidators.integer(' 554 ', min: 1, max: 65535), isNull);
+    expect(
+      CameraFormValidators.optionalInteger('   ', min: 1, max: 3650),
+      isNull,
+    );
+    expect(
+      CameraFormValidators.optionalInteger(' 30 ', min: 1, max: 3650),
+      isNull,
+    );
+    expect(CameraFormValidators.fps(' 7.5 '), isNull);
   });
 }
 

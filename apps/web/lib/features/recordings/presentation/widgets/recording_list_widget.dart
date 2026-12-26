@@ -8,11 +8,13 @@ class RecordingListWidget extends StatelessWidget {
     required this.recordings,
     required this.onOpen,
     this.selectedId,
+    this.cameraNames = const {},
   });
 
   final List<Recording> recordings;
   final ValueChanged<Recording> onOpen;
   final String? selectedId;
+  final Map<String, String> cameraNames;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +37,7 @@ class RecordingListWidget extends StatelessWidget {
                 child: RecordingCard(
                   key: ValueKey(recording.id),
                   recording: recording,
+                  cameraName: cameraNames[recording.cameraId],
                   selected: recording.id == selectedId,
                   onTap: () => onOpen(recording),
                 ),
@@ -52,27 +55,30 @@ class RecordingSliverGrid extends StatelessWidget {
     required this.recordings,
     required this.onOpen,
     this.selectedId,
+    this.cameraNames = const {},
     this.emptyMessage = 'No finalized recordings yet.',
   });
 
   final List<Recording> recordings;
   final ValueChanged<Recording> onOpen;
   final String? selectedId;
+  final Map<String, String> cameraNames;
   final String emptyMessage;
 
   @override
   Widget build(BuildContext context) {
     if (recordings.isEmpty) {
       return SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
         sliver: SliverToBoxAdapter(
           child: _EmptyRecordingList(message: emptyMessage),
         ),
       );
     }
 
+    final footerHeight = MediaQuery.textScalerOf(context).scale(160);
     return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
       sliver: SliverLayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.crossAxisExtent;
@@ -85,13 +91,14 @@ class RecordingSliverGrid extends StatelessWidget {
               crossAxisCount: columns,
               crossAxisSpacing: 14,
               mainAxisSpacing: 14,
-              mainAxisExtent: (cardWidth * 9 / 16) + 145,
+              mainAxisExtent: (cardWidth * 9 / 16) + footerHeight,
             ),
             itemBuilder: (context, index) {
               final recording = recordings[index];
               return RecordingCard(
                 key: ValueKey(recording.id),
                 recording: recording,
+                cameraName: cameraNames[recording.cameraId],
                 selected: recording.id == selectedId,
                 onTap: () => onOpen(recording),
               );

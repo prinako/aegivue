@@ -43,13 +43,33 @@ class RecordingCameraFilterControl extends StatelessWidget {
     return cameras.every((camera) => selection.contains(camera.id));
   }
 
+  bool get _active => selectedCameraIds.isNotEmpty;
+
   @override
   Widget build(BuildContext context) {
     final canOpen = cameras.isNotEmpty || selectedCameraIds.isNotEmpty;
-    return OutlinedButton.icon(
-      onPressed: canOpen ? () => _open(context) : null,
-      icon: const Icon(Icons.videocam_outlined),
-      label: Text(_label()),
+    if (!_active) {
+      return OutlinedButton.icon(
+        onPressed: canOpen ? () => _open(context) : null,
+        icon: const Icon(Icons.videocam_outlined),
+        label: Text(_label()),
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FilledButton.tonalIcon(
+          onPressed: canOpen ? () => _open(context) : null,
+          icon: const Icon(Icons.videocam_outlined),
+          label: Text(_label()),
+        ),
+        IconButton(
+          tooltip: 'Clear camera filter',
+          onPressed: onClear,
+          icon: const Icon(Icons.close),
+        ),
+      ],
     );
   }
 

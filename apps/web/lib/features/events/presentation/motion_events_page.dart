@@ -11,6 +11,8 @@ class MotionEventsPage extends StatefulWidget {
     required this.onLoadMore,
     required this.hasMore,
     required this.loadingMore,
+    this.onOpenEvent,
+    this.hasFilter = false,
   });
 
   final List<AegivueEvent> events;
@@ -18,6 +20,8 @@ class MotionEventsPage extends StatefulWidget {
   final Future<void> Function() onLoadMore;
   final bool hasMore;
   final bool loadingMore;
+  final ValueChanged<AegivueEvent>? onOpenEvent;
+  final bool hasFilter;
 
   @override
   State<MotionEventsPage> createState() => _MotionEventsPageState();
@@ -50,22 +54,25 @@ class _MotionEventsPageState extends State<MotionEventsPage> {
   @override
   Widget build(BuildContext context) {
     if (widget.events.isEmpty) {
+      final emptyMessage = widget.hasFilter
+          ? 'No motion events match the active camera filter'
+          : 'No motion events yet';
       return RefreshIndicator(
         onRefresh: widget.onRefresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          children: const [
-            SizedBox(height: 160),
-            Icon(
+          children: [
+            const SizedBox(height: 160),
+            const Icon(
               Icons.motion_photos_off_outlined,
               size: 48,
               color: Colors.white38,
             ),
-            SizedBox(height: 12),
+            const SizedBox(height: 12),
             Center(
               child: Text(
-                'No motion events yet',
-                style: TextStyle(color: Colors.white60),
+                emptyMessage,
+                style: const TextStyle(color: Colors.white60),
               ),
             ),
           ],
@@ -73,10 +80,12 @@ class _MotionEventsPageState extends State<MotionEventsPage> {
       );
     }
 
+    final onOpenEvent = widget.onOpenEvent;
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
       child: ListView.builder(
         controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20),
         itemCount: widget.events.length + (widget.loadingMore ? 1 : 0),
         itemBuilder: (context, index) {
@@ -86,7 +95,11 @@ class _MotionEventsPageState extends State<MotionEventsPage> {
               child: Center(child: CircularProgressIndicator()),
             );
           }
-          return MotionEventCard(event: widget.events[index]);
+          final event = widget.events[index];
+          return MotionEventCard(
+            event: event,
+            onTap: onOpenEvent == null ? null : () => onOpenEvent(event),
+          );
         },
       ),
     );

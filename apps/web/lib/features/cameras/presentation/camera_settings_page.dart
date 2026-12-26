@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:aegivue/core/api/api_exception.dart';
 import 'package:aegivue/features/cameras/domain/camera.dart';
 import 'package:aegivue/features/cameras/presentation/camera_form_data.dart';
@@ -11,7 +13,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 class CameraSettingsPage extends StatefulWidget {
-  static const id = 'cameras-sttings';
   const CameraSettingsPage({super.key, this.camera, this.onDeepLinkSaved});
 
   final Camera? camera;
@@ -24,6 +25,8 @@ class CameraSettingsPage extends StatefulWidget {
 class _CameraSettingsPageState extends State<CameraSettingsPage> {
   final _formKey = GlobalKey<FormState>();
   late final CameraFormData _formData;
+  bool _allowPop = false;
+  bool _confirmingDiscard = false;
 
   @override
   void initState() {
@@ -35,6 +38,47 @@ class _CameraSettingsPageState extends State<CameraSettingsPage> {
   void dispose() {
     _formData.dispose();
     super.dispose();
+  }
+
+  Future<void> _onPopInvoked(bool didPop, Object? result) async {
+    if (didPop) return;
+    await _handleExit(result: result);
+  }
+
+  Future<void> _handleExit({Object? result}) async {
+    if (_confirmingDiscard) return;
+    if (!_allowPop && _formData.hasChanges) {
+      _confirmingDiscard = true;
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Discard changes?'),
+          content: const Text(
+            'You have unsaved camera changes. Discard them and leave this page?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep editing'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Discard'),
+            ),
+          ],
+        ),
+      );
+      _confirmingDiscard = false;
+      if (!mounted || discard != true) return;
+    }
+
+    _allowPop = true;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop(result);
+    } else {
+      GoRouter.maybeOf(context)?.go('/');
+    }
   }
 
   Future<void> _save() async {
@@ -54,6 +98,7 @@ class _CameraSettingsPageState extends State<CameraSettingsPage> {
     final saved = await viewModel.save(_formData.toConfiguration());
     if (!mounted) return;
     if (saved) {
+      _allowPop = true;
       final navigator = Navigator.of(context);
       if (navigator.canPop()) {
         navigator.pop(true);
@@ -83,41 +128,56 @@ class _CameraSettingsPageState extends State<CameraSettingsPage> {
     );
     final canPop = Navigator.of(context).canPop();
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: canPop
-            ? null
-            : IconButton(
-                tooltip: 'Back',
-                onPressed: () => GoRouter.maybeOf(context)?.go('/'),
-                icon: const Icon(Icons.arrow_back),
-              ),
-        title: Text(_formData.editing ? 'Camera settings' : 'Add camera'),
-      ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            CameraDetailsFormSection(data: _formData),
-            const SizedBox(height: 24),
-            CameraConnectionFormSection(data: _formData),
-            const SizedBox(height: 24),
-            CameraRecordingFormSection(data: _formData),
-            const SizedBox(height: 24),
-            CameraMotionFormSection(data: _formData),
-            const SizedBox(height: 32),
-            FilledButton.icon(
-              onPressed: saving ? null : _save,
-              icon: saving
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.save),
-              label: Text(saving ? 'Saving…' : 'Save camera'),
-            ),
-          ],
+    return PopScope<Object?>(
+      canPop: _allowPop,
+      onPopInvokedWithResult: _onPopInvoked,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: canPop
+              ? null
+              : IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => _handleExit(),
+                  icon: const Icon(Icons.arrow_back),
+                ),
+          title: Text(_formData.editing ? 'Camera settings' : 'Add camera'),
+        ),
+        body: Form(
+          key: _formKey,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final horizontalPadding = math.max(
+                24.0,
+                (constraints.maxWidth - 760) / 2,
+              );
+              return ListView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                  vertical: 24,
+                ),
+                children: [
+                  CameraDetailsFormSection(data: _formData),
+                  const SizedBox(height: 24),
+                  CameraConnectionFormSection(data: _formData),
+                  const SizedBox(height: 24),
+                  CameraRecordingFormSection(data: _formData),
+                  const SizedBox(height: 24),
+                  CameraMotionFormSection(data: _formData),
+                  const SizedBox(height: 32),
+                  FilledButton.icon(
+                    onPressed: saving ? null : _save,
+                    icon: saving
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save),
+                    label: Text(saving ? 'Saving…' : 'Save camera'),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

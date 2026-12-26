@@ -392,8 +392,9 @@ void main() {
     final viewModel = RecordingListViewModel(repository);
     await viewModel.load();
 
-    await viewModel.setExpiry(original, expiresAt);
+    final result = await viewModel.setExpiry(original, expiresAt);
 
+    expect(result, same(updated));
     expect(viewModel.items.single.expiresAt, expiresAt);
   });
 

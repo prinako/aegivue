@@ -10,19 +10,21 @@ class RecordingDateFilterControl extends StatelessWidget {
     required this.to,
     required this.onApply,
     required this.onClear,
+    this.now = DateTime.now,
   });
 
   final DateTime? from;
   final DateTime? to;
   final ApplyRecordingDateFilter onApply;
   final Future<void> Function() onClear;
+  final DateTime Function() now;
 
   bool get _active => from != null || to != null;
 
   Future<void> _open(BuildContext context) async {
     final selection = await showDialog<_DateFilterSelection>(
       context: context,
-      builder: (_) => _RecordingDateFilterDialog(from: from, to: to),
+      builder: (_) => _RecordingDateFilterDialog(from: from, to: to, now: now),
     );
     if (selection == null) return;
     if (selection.from == null && selection.to == null) {
@@ -45,7 +47,7 @@ class RecordingDateFilterControl extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        OutlinedButton.icon(
+        FilledButton.tonalIcon(
           onPressed: () => _open(context),
           icon: const Icon(Icons.date_range_outlined),
           label: Text(_filterLabel(from, to)),
@@ -61,10 +63,15 @@ class RecordingDateFilterControl extends StatelessWidget {
 }
 
 class _RecordingDateFilterDialog extends StatefulWidget {
-  const _RecordingDateFilterDialog({required this.from, required this.to});
+  const _RecordingDateFilterDialog({
+    required this.from,
+    required this.to,
+    required this.now,
+  });
 
   final DateTime? from;
   final DateTime? to;
+  final DateTime Function() now;
 
   @override
   State<_RecordingDateFilterDialog> createState() =>
@@ -149,6 +156,40 @@ class _RecordingDateFilterDialogState
     });
   }
 
+  void _applyTodayPreset() {
+    final today = _dateOnly(widget.now().toLocal())!;
+    setState(() {
+      _fromDate = today;
+      _fromTime = null;
+      _toDate = today;
+      _toTime = null;
+      _error = null;
+    });
+  }
+
+  void _applyLast24HoursPreset() {
+    final now = widget.now().toLocal();
+    final start = now.subtract(const Duration(hours: 24));
+    setState(() {
+      _fromDate = _dateOnly(start);
+      _fromTime = TimeOfDay.fromDateTime(start);
+      _toDate = _dateOnly(now);
+      _toTime = TimeOfDay.fromDateTime(now);
+      _error = null;
+    });
+  }
+
+  void _applyLast7DaysPreset() {
+    final today = _dateOnly(widget.now().toLocal())!;
+    setState(() {
+      _fromDate = DateTime(today.year, today.month, today.day - 6);
+      _fromTime = null;
+      _toDate = today;
+      _toTime = null;
+      _error = null;
+    });
+  }
+
   void _apply() {
     final from = _fromDate == null
         ? null
@@ -169,44 +210,65 @@ class _RecordingDateFilterDialogState
       title: const Text('Filter recordings'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _DateTimeBoundRow(
-              label: 'From',
-              date: _fromDate,
-              time: _fromTime,
-              onPickDate: () => _pickDate(isFrom: true),
-              onPickTime: () => _pickTime(isFrom: true),
-              onClear: _fromDate == null
-                  ? null
-                  : () => _clearBound(isFrom: true),
-            ),
-            const SizedBox(height: 16),
-            _DateTimeBoundRow(
-              label: 'To',
-              date: _toDate,
-              time: _toTime,
-              onPickDate: () => _pickDate(isFrom: false),
-              onPickTime: () => _pickTime(isFrom: false),
-              onClear: _toDate == null
-                  ? null
-                  : () => _clearBound(isFrom: false),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ActionChip(
+                    label: const Text('Today'),
+                    onPressed: _applyTodayPreset,
+                  ),
+                  ActionChip(
+                    label: const Text('Last 24h'),
+                    onPressed: _applyLast24HoursPreset,
+                  ),
+                  ActionChip(
+                    label: const Text('Last 7 days'),
+                    onPressed: _applyLast7DaysPreset,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _DateTimeBoundRow(
+                label: 'From',
+                date: _fromDate,
+                time: _fromTime,
+                onPickDate: () => _pickDate(isFrom: true),
+                onPickTime: () => _pickTime(isFrom: true),
+                onClear: _fromDate == null
+                    ? null
+                    : () => _clearBound(isFrom: true),
+              ),
+              const SizedBox(height: 16),
+              _DateTimeBoundRow(
+                label: 'To',
+                date: _toDate,
+                time: _toTime,
+                onPickDate: () => _pickDate(isFrom: false),
+                onPickTime: () => _pickTime(isFrom: false),
+                onClear: _toDate == null
+                    ? null
+                    : () => _clearBound(isFrom: false),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+              const SizedBox(height: 8),
+              const Text(
+                'Dates without a time include the full local day.',
+                style: TextStyle(fontSize: 12, color: Colors.white54),
               ),
             ],
-            const SizedBox(height: 8),
-            const Text(
-              'Dates without a time include the full local day.',
-              style: TextStyle(fontSize: 12, color: Colors.white54),
-            ),
-          ],
+          ),
         ),
       ),
       actions: [

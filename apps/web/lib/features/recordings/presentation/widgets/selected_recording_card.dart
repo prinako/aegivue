@@ -284,7 +284,7 @@ String? _duration(Recording recording) {
 
 String _retention(DateTime? expiresAt) {
   if (expiresAt == null) return 'Keep indefinitely';
-  return 'Expires ${_formatExpiry(expiresAt)}';
+  return 'Expires ${Formatters.expiryDate(expiresAt)}';
 }
 
 String _expiryTooltip(Recording recording) {
@@ -317,11 +317,4 @@ class _Detail extends StatelessWidget {
       ),
     );
   }
-}
-
-String _formatExpiry(DateTime value) {
-  final local = value.toLocal();
-  final day = local.day.toString().padLeft(2, '0');
-  final month = local.month.toString().padLeft(2, '0');
-  return '$day/$month/${local.year}';
 }

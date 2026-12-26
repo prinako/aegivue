@@ -16,6 +16,7 @@ class EventListViewModel extends ChangeNotifier {
   int _page = 1;
   bool _hasMore = false;
   bool _loadingMore = false;
+  String? _cameraId;
   int _reloadGeneration = 0;
   bool _disposed = false;
 
@@ -25,10 +26,21 @@ class EventListViewModel extends ChangeNotifier {
   Object? get error => _error;
   bool get hasMore => _hasMore;
   bool get loadingMore => _loadingMore;
+  String? get cameraId => _cameraId;
 
   Future<void> load() => _reload();
 
   Future<void> refresh() => _reload();
+
+  Future<void> applyCameraFilter(String? cameraId) async {
+    _cameraId = cameraId != null && cameraId.isNotEmpty ? cameraId : null;
+    await _reload();
+  }
+
+  Future<void> clearCameraFilter() async {
+    _cameraId = null;
+    await _reload();
+  }
 
   Future<void> _reload() async {
     final generation = ++_reloadGeneration;
@@ -41,6 +53,7 @@ class EventListViewModel extends ChangeNotifier {
         page: 1,
         pageSize: _pageSize,
         kind: 'motion',
+        cameraId: _cameraId,
       );
       if (_disposed || generation != _reloadGeneration) return;
       _applyPage(page);
@@ -73,6 +86,7 @@ class EventListViewModel extends ChangeNotifier {
         page: _page + 1,
         pageSize: _pageSize,
         kind: 'motion',
+        cameraId: _cameraId,
       );
       if (_disposed || generation != _reloadGeneration) return;
       final existingIds = _items.map((item) => item.id).toSet();

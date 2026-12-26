@@ -30,10 +30,7 @@ class _CameraRecordingFormSectionState
         ),
         DropdownButtonFormField<String>(
           initialValue: data.recordingMode,
-          decoration: const InputDecoration(
-            labelText: 'Recording mode',
-            border: OutlineInputBorder(),
-          ),
+          decoration: const InputDecoration(labelText: 'Recording mode'),
           items: const [
             DropdownMenuItem(value: 'continuous', child: Text('Continuous')),
             DropdownMenuItem(value: 'motion', child: Text('Motion (planned)')),
@@ -46,10 +43,7 @@ class _CameraRecordingFormSectionState
             TextFormField(
               controller: data.preEvent,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Pre-event seconds',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Pre-event seconds'),
               validator: (value) =>
                   CameraFormValidators.integer(value, min: 0, max: 120),
             ),
@@ -58,7 +52,6 @@ class _CameraRecordingFormSectionState
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(
                 labelText: 'Post-event seconds',
-                border: OutlineInputBorder(),
               ),
               validator: (value) =>
                   CameraFormValidators.integer(value, min: 0, max: 600),
@@ -72,9 +65,9 @@ class _CameraRecordingFormSectionState
           decoration: const InputDecoration(
             labelText: 'Default retention days',
             hintText: '30',
-            border: OutlineInputBorder(),
             helperText:
                 'Leave blank to keep new recordings indefinitely. This default applies to newly finalized recordings; individual recording expiry can still be changed in the Recordings tab.',
+            helperMaxLines: 3,
             prefixIcon: Icon(Icons.auto_delete_outlined),
           ),
           validator: (value) =>

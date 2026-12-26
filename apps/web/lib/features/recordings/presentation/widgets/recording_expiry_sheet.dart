@@ -1,3 +1,4 @@
+import 'package:aegivue/core/utils/formatters.dart';
 import 'package:aegivue/features/recordings/domain/recording.dart';
 import 'package:flutter/material.dart';
 
@@ -30,7 +31,7 @@ class RecordingExpirySheet extends StatelessWidget {
             Text(
               recording.expiresAt == null
                   ? 'This recording is currently kept indefinitely.'
-                  : 'Current expiry: ${_formatExpiry(recording.expiresAt!)}',
+                  : 'Current expiry: ${Formatters.expiryDate(recording.expiresAt!)}',
               style: const TextStyle(color: Colors.white60),
             ),
             const SizedBox(height: 18),
@@ -52,11 +53,4 @@ class RecordingExpirySheet extends StatelessWidget {
       ),
     );
   }
-}
-
-String _formatExpiry(DateTime value) {
-  final local = value.toLocal();
-  final day = local.day.toString().padLeft(2, '0');
-  final month = local.month.toString().padLeft(2, '0');
-  return '$day/$month/${local.year}';
 }

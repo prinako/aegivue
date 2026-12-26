@@ -2,6 +2,26 @@ import 'package:aegivue/features/cameras/domain/camera.dart';
 import 'package:aegivue/features/cameras/domain/camera_configuration.dart';
 import 'package:flutter/widgets.dart';
 
+typedef _CameraFormSnapshot = (
+  String id,
+  String name,
+  String host,
+  String port,
+  String username,
+  String mainStream,
+  String subStream,
+  String preEvent,
+  String postEvent,
+  String retentionDays,
+  String motionFps,
+  bool enabled,
+  bool recordingEnabled,
+  String recordingMode,
+  bool motionEnabled,
+  String motionStream,
+  double motionSensitivity,
+);
+
 class CameraFormData {
   CameraFormData._(
     CameraConfiguration configuration, {
@@ -30,7 +50,9 @@ class CameraFormData {
        recordingMode = configuration.recordingMode,
        motionEnabled = configuration.motionEnabled,
        motionStream = configuration.motionStream,
-       motionSensitivity = configuration.motionSensitivity;
+       motionSensitivity = configuration.motionSensitivity {
+    _initialSnapshot = _snapshot();
+  }
 
   factory CameraFormData.fromCamera(Camera? camera) {
     final configuration = camera == null
@@ -60,6 +82,7 @@ class CameraFormData {
     motionSensitivity: 0.65,
   );
 
+  late final _CameraFormSnapshot _initialSnapshot;
   final bool editing;
   final TextEditingController id;
   final TextEditingController name;
@@ -81,6 +104,29 @@ class CameraFormData {
   String motionStream;
   double motionSensitivity;
 
+  bool get hasChanges =>
+      password.text.isNotEmpty || _snapshot() != _initialSnapshot;
+
+  _CameraFormSnapshot _snapshot() => (
+    id.text.trim(),
+    name.text.trim(),
+    host.text.trim(),
+    port.text.trim(),
+    username.text.trim(),
+    mainStream.text.trim(),
+    subStream.text.trim(),
+    preEvent.text.trim(),
+    postEvent.text.trim(),
+    retentionDays.text.trim(),
+    motionFps.text.trim(),
+    enabled,
+    recordingEnabled,
+    recordingMode,
+    motionEnabled,
+    motionStream,
+    motionSensitivity,
+  );
+
   bool get missingMotionSubStream =>
       motionEnabled && motionStream == 'sub' && subStream.text.trim().isEmpty;
 
@@ -94,21 +140,21 @@ class CameraFormData {
       name: name.text.trim(),
       enabled: enabled,
       host: host.text.trim(),
-      port: int.parse(port.text),
+      port: int.parse(port.text.trim()),
       username: usernameValue.isEmpty ? null : usernameValue,
       password: password.text.isEmpty ? null : password.text,
       mainStream: mainStream.text.trim(),
       subStream: subStreamValue.isEmpty ? null : subStreamValue,
       recordingEnabled: recordingEnabled,
       recordingMode: recordingMode,
-      preEventSeconds: int.parse(preEvent.text),
-      postEventSeconds: int.parse(postEvent.text),
+      preEventSeconds: int.parse(preEvent.text.trim()),
+      postEventSeconds: int.parse(postEvent.text.trim()),
       recordingRetentionDays: retentionValue.isEmpty
           ? null
           : int.parse(retentionValue),
       motionEnabled: motionEnabled,
       motionStream: motionStream,
-      motionFps: double.parse(motionFps.text),
+      motionFps: double.parse(motionFps.text.trim()),
       motionSensitivity: motionSensitivity,
     );
   }

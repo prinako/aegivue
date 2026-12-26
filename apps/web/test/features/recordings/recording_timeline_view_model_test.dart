@@ -750,6 +750,80 @@ void main() {
       viewModel.dispose();
     },
   );
+
+  test(
+    'updateRecording refreshes cached and active session metadata',
+    () async {
+      final interval = _interval('front-recording');
+      final repository = _FakeRepository()
+        ..nextResult = Future.value([interval]);
+      final viewModel = RecordingTimelineViewModel(repository);
+      viewModel.setAvailableCameraIds({'front-door'});
+      await viewModel.load();
+      await viewModel.select(interval);
+      expect(viewModel.selectedRecording?.expiresAt, isNull);
+
+      var sessionNotifications = 0;
+      var timelineNotifications = 0;
+      viewModel.sessionsListenable.addListener(() => sessionNotifications++);
+      viewModel.addListener(() => timelineNotifications++);
+
+      final expiresAt = DateTime.utc(2026, 10, 25, 23, 59, 59);
+      final updated = _recording('front-recording', expiresAt: expiresAt);
+      viewModel.updateRecording(updated);
+
+      expect(viewModel.selectedRecording?.expiresAt, expiresAt);
+      expect(viewModel.sessions['front-door']?.recording?.expiresAt, expiresAt);
+      expect(sessionNotifications, 1);
+      expect(timelineNotifications, 1);
+
+      viewModel.clearSelection();
+      await viewModel.select(interval);
+      expect(viewModel.selectedRecording?.expiresAt, expiresAt);
+      expect(repository.selectedIds, ['front-recording']);
+      viewModel.dispose();
+    },
+  );
+
+  test(
+    'closeCamera closes one active camera without clearing remaining playback',
+    () async {
+      final repository = _FakeRepository()
+        ..nextResult = Future.value([
+          _interval(
+            'front-recording',
+            cameraId: 'front-door',
+            start: DateTime.utc(2026, 10, 18, 12),
+            end: DateTime.utc(2026, 10, 18, 12, 10),
+          ),
+          _interval(
+            'garage-recording',
+            cameraId: 'garage',
+            start: DateTime.utc(2026, 10, 18, 12),
+            end: DateTime.utc(2026, 10, 18, 12, 10),
+          ),
+        ])
+        ..findOverride = (id) => Future.value(
+          _recording(
+            id,
+            cameraId: id.startsWith('front') ? 'front-door' : 'garage',
+          ),
+        );
+      final viewModel = RecordingTimelineViewModel(repository);
+      viewModel.setAvailableCameraIds({'front-door', 'garage'});
+      await viewModel.load(cameraIds: {'front-door', 'garage'});
+      await viewModel.seekTo(DateTime.utc(2026, 10, 18, 12, 3));
+
+      viewModel.closeCamera('front-door');
+      expect(viewModel.sessions.keys, {'garage'});
+      expect(viewModel.activeCameraIds, ['garage']);
+
+      viewModel.closeCamera('garage');
+      expect(viewModel.sessions, isEmpty);
+      expect(viewModel.sharedTimestamp, isNull);
+      viewModel.dispose();
+    },
+  );
 }
 
 class _FakeRepository extends RecordingRepository {
@@ -787,6 +861,7 @@ Recording _recording(
   String id, {
   String cameraId = 'front-door',
   DateTime? start,
+  DateTime? expiresAt,
 }) => Recording(
   id: id,
   cameraId: cameraId,
@@ -796,6 +871,7 @@ Recording _recording(
   ),
   container: 'mp4',
   playbackUrl: '/$id.mp4',
+  expiresAt: expiresAt,
 );
 
 Matcher closeToDuration(Duration value, Duration delta) => predicate<Duration?>(
