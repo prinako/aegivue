@@ -1,3 +1,4 @@
+import 'package:aegivue/features/cameras/presentation/live_stream_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
@@ -7,10 +8,12 @@ class LiveCameraView extends StatelessWidget {
     super.key,
     required this.cameraId,
     required this.online,
+    this.active,
   });
 
   final String cameraId;
   final bool online;
+  final bool? active;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +28,11 @@ class LiveCameraView extends StatelessWidget {
           ),
         ),
       );
+    }
+
+    final streamActive = active ?? LiveStreamScope.isActiveOf(context);
+    if (!streamActive) {
+      return const ColoredBox(color: Color(0xFF080A0F));
     }
 
     return HtmlElementView.fromTagName(
