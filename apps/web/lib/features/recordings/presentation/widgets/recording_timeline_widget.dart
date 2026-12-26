@@ -25,6 +25,7 @@ class RecordingTimelineWidget extends StatefulWidget {
     required this.viewModel,
     required this.cameras,
     required this.onSetExpiry,
+    this.updatingExpiry = false,
     this.camerasLoading = false,
     this.cameraError,
     this.now = DateTime.now,
@@ -34,6 +35,7 @@ class RecordingTimelineWidget extends StatefulWidget {
   final RecordingTimelineViewModel viewModel;
   final List<Camera> cameras;
   final Future<bool> Function(Recording recording) onSetExpiry;
+  final bool updatingExpiry;
   final bool camerasLoading;
   final Object? cameraError;
   final DateTime Function() now;
@@ -229,6 +231,7 @@ class _RecordingTimelineWidgetState extends State<RecordingTimelineWidget> {
                   onToggleMuted: _toggleMuted,
                   onFallback: _handleFallback,
                   onSetExpiry: widget.onSetExpiry,
+                  updatingExpiry: widget.updatingExpiry,
                 ),
               ],
             ),
