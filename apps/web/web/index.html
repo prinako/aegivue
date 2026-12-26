@@ -12,8 +12,86 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
   <link rel="manifest" href="/favicon/site.webmanifest" />
   <title>Aegivue</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background-color: #090B10;
+      color: rgba(255, 255, 255, 0.72);
+      font-family: system-ui, sans-serif;
+    }
+
+    #aegivue-loader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background-color: #090B10;
+      pointer-events: none;
+      transition: opacity 180ms ease-out;
+    }
+
+    #aegivue-loader.hidden {
+      opacity: 0;
+    }
+
+    .aegivue-spinner {
+      width: 28px;
+      height: 28px;
+      border: 2.5px solid rgba(116, 130, 255, 0.22);
+      border-top-color: #7482FF;
+      border-radius: 50%;
+      animation: aegivue-spin 0.85s linear infinite;
+    }
+
+    .aegivue-loader-label {
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    @keyframes aegivue-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+  </style>
 </head>
 <body>
+  <div id="aegivue-loader" role="status" aria-live="polite">
+    <div class="aegivue-spinner" aria-hidden="true"></div>
+    <div class="aegivue-loader-label">Loading Aegivue…</div>
+  </div>
+  <script>
+    (function () {
+      var removed = false;
+      var observer = null;
+      function dismissLoader() {
+        if (removed) return;
+        removed = true;
+        if (observer) observer.disconnect();
+        var loader = document.getElementById('aegivue-loader');
+        if (!loader) return;
+        loader.classList.add('hidden');
+        window.setTimeout(function () {
+          loader.remove();
+        }, 200);
+      }
+      window.addEventListener('flutter-first-frame', dismissLoader, { once: true });
+      if (typeof MutationObserver !== 'undefined') {
+        observer = new MutationObserver(function () {
+          if (document.querySelector('flt-glass-pane')) {
+            dismissLoader();
+          }
+        });
+        observer.observe(document.body, { childList: true });
+      }
+    })();
+  </script>
   <script src="vendor/hls.js/hls.min.js"></script>
   <script src="live_player.js"></script>
   <script src="recording_player.js"></script>
