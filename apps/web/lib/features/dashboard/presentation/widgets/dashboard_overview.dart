@@ -15,6 +15,8 @@ class DashboardOverview extends StatelessWidget {
     required this.onAdd,
     required this.onEdit,
     required this.onRefresh,
+    this.onSetExpiry,
+    this.updatingExpiry = false,
   });
 
   final List<Camera> cameras;
@@ -23,6 +25,9 @@ class DashboardOverview extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<Camera> onEdit;
   final Future<void> Function() onRefresh;
+  final Future<Recording?> Function(Recording recording, DateTime? expiresAt)?
+  onSetExpiry;
+  final bool updatingExpiry;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +37,7 @@ class DashboardOverview extends StatelessWidget {
     final recording = cameras
         .where((camera) => camera.recording.enabled)
         .length;
+    final cameraNames = {for (final camera in cameras) camera.id: camera.name};
 
     return RefreshIndicator(
       onRefresh: onRefresh,
@@ -50,7 +56,12 @@ class DashboardOverview extends StatelessWidget {
           const SizedBox(height: 30),
           DashboardCameraGrid(cameras: cameras, onAdd: onAdd, onEdit: onEdit),
           const SizedBox(height: 30),
-          DashboardRecentRecordings(recordings: recordings),
+          DashboardRecentRecordings(
+            recordings: recordings,
+            cameraNames: cameraNames,
+            onSetExpiry: onSetExpiry,
+            updatingExpiry: updatingExpiry,
+          ),
         ],
       ),
     );
