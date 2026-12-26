@@ -27,8 +27,8 @@ class _CameraDetailsFormSectionState extends State<CameraDetailsFormSection> {
           decoration: const InputDecoration(
             labelText: 'Camera ID',
             hintText: 'front-door',
-            border: OutlineInputBorder(),
             helperText: 'Stable identifier used in storage paths and API URLs.',
+            helperMaxLines: 3,
           ),
           validator: CameraFormValidators.cameraId,
         ),
@@ -38,7 +38,6 @@ class _CameraDetailsFormSectionState extends State<CameraDetailsFormSection> {
           decoration: const InputDecoration(
             labelText: 'Name',
             hintText: 'Front Door',
-            border: OutlineInputBorder(),
           ),
           validator: CameraFormValidators.requiredText,
         ),
