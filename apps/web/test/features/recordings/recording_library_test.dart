@@ -9,6 +9,8 @@ import 'package:aegivue/features/cameras/domain/camera_motion_config.dart';
 import 'package:aegivue/features/cameras/domain/camera_recording_config.dart';
 import 'package:aegivue/features/recordings/domain/recording.dart';
 import 'package:aegivue/features/recordings/presentation/widgets/recording_card.dart';
+import 'package:aegivue/features/recordings/presentation/widgets/recording_date_filter_control.dart';
+import 'package:aegivue/features/recordings/presentation/widgets/recording_details_dialog.dart';
 import 'package:aegivue/features/recordings/presentation/widgets/recording_header_actions.dart';
 import 'package:aegivue/features/recordings/presentation/widgets/recording_library.dart';
 import 'package:flutter/material.dart';
@@ -38,7 +40,7 @@ void main() {
             recordings: recordings,
             onRefresh: () async {},
             onLoadMore: () async {},
-            onSetExpiry: (_, _) async {},
+            onSetExpiry: (_, _) async => null,
             hasMore: false,
             loadingMore: false,
             updatingExpiry: false,
@@ -65,7 +67,7 @@ void main() {
             recordings: const [],
             onRefresh: () async {},
             onLoadMore: () async {},
-            onSetExpiry: (_, _) async {},
+            onSetExpiry: (_, _) async => null,
             hasMore: false,
             loadingMore: false,
             updatingExpiry: false,
@@ -106,7 +108,7 @@ void main() {
               loadMoreCalls++;
               return pending.future;
             },
-            onSetExpiry: (_, _) async {},
+            onSetExpiry: (_, _) async => null,
             hasMore: true,
             loadingMore: false,
             updatingExpiry: false,
@@ -132,7 +134,7 @@ void main() {
             recordings: const [],
             onRefresh: () async {},
             onLoadMore: () async {},
-            onSetExpiry: (_, _) async {},
+            onSetExpiry: (_, _) async => null,
             hasMore: false,
             loadingMore: false,
             updatingExpiry: false,
@@ -205,7 +207,7 @@ void main() {
             recordings: const [],
             onRefresh: () async {},
             onLoadMore: () async {},
-            onSetExpiry: (_, _) async {},
+            onSetExpiry: (_, _) async => null,
             hasMore: false,
             loadingMore: false,
             updatingExpiry: false,
@@ -238,7 +240,7 @@ void main() {
             recordings: [recording],
             onRefresh: () async {},
             onLoadMore: () async {},
-            onSetExpiry: (_, _) async {},
+            onSetExpiry: (_, _) async => null,
             hasMore: false,
             loadingMore: false,
             updatingExpiry: false,
@@ -273,7 +275,7 @@ void main() {
             recordings: recordings,
             onRefresh: () async {},
             onLoadMore: () async {},
-            onSetExpiry: (_, _) async {},
+            onSetExpiry: (_, _) async => null,
             hasMore: false,
             loadingMore: false,
             updatingExpiry: false,
@@ -310,7 +312,7 @@ void main() {
             recordings: [recording],
             onRefresh: () async {},
             onLoadMore: () async {},
-            onSetExpiry: (_, _) async {},
+            onSetExpiry: (_, _) async => null,
             hasMore: false,
             loadingMore: false,
             updatingExpiry: false,
@@ -346,7 +348,7 @@ void main() {
             recordings: [recording],
             onRefresh: () async {},
             onLoadMore: () async {},
-            onSetExpiry: (_, _) async {},
+            onSetExpiry: (_, _) async => null,
             hasMore: false,
             loadingMore: false,
             updatingExpiry: false,
@@ -384,7 +386,7 @@ void main() {
               recordings: [recording],
               onRefresh: () async {},
               onLoadMore: () async {},
-              onSetExpiry: (_, _) async {},
+              onSetExpiry: (_, _) async => null,
               hasMore: false,
               loadingMore: false,
               updatingExpiry: false,
@@ -406,6 +408,171 @@ void main() {
       expect(find.byType(DatePickerDialog), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'RecordingDetailsDialog displays cameraName and updates expiry in place',
+    (tester) async {
+      final original = Recording(
+        id: 'recording-1',
+        cameraId: 'front-door',
+        startTime: DateTime(2026, 10, 18, 12),
+        container: 'mp4',
+        playbackUrl: '/recording.mp4',
+      );
+      final updated = Recording(
+        id: 'recording-1',
+        cameraId: 'front-door',
+        startTime: DateTime(2026, 10, 18, 12),
+        container: 'mp4',
+        playbackUrl: '/recording.mp4',
+        expiresAt: DateTime(2026, 10, 25, 23, 59, 59),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => RecordingDetailsDialog(
+                    recording: original,
+                    cameraName: 'Front Door',
+                    onSetExpiry: () async => updated,
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.text('Front Door'), findsOneWidget);
+      expect(
+        find.text('Retention: Keep indefinitely', findRichText: true),
+        findsOne,
+      );
+
+      await tester.tap(find.byTooltip('Set expiry date'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(
+        find.text('Retention: Expires 25/10/2026', findRichText: true),
+        findsOne,
+      );
+    },
+  );
+
+  testWidgets(
+    'RecordingCard displays friendly camera name and removes redundant play icon',
+    (tester) async {
+      final recording = Recording(
+        id: 'recording-1',
+        cameraId: 'front-door',
+        startTime: DateTime(2026, 10, 18, 12),
+        container: 'mp4',
+        playbackUrl: '/recording.mp4',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              child: RecordingCard(
+                recording: recording,
+                cameraName: 'Front Door',
+                selected: false,
+                onTap: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Front Door'), findsOneWidget);
+      expect(find.text('front-door'), findsNothing);
+      expect(find.byIcon(Icons.play_circle_outline_rounded), findsNothing);
+      expect(find.byTooltip('Download recording'), findsOneWidget);
+    },
+  );
+
+  testWidgets('RecordingDateFilterControl applies quick presets', (
+    tester,
+  ) async {
+    final fixedNow = DateTime(2026, 10, 18, 14, 30);
+    DateTime? appliedFrom;
+    DateTime? appliedTo;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RecordingDateFilterControl(
+            from: null,
+            to: null,
+            now: () => fixedNow,
+            onApply: ({from, to}) async {
+              appliedFrom = from;
+              appliedTo = to;
+            },
+            onClear: () async {},
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Filter by date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, 'Today'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Apply'));
+    await tester.pumpAndSettle();
+
+    expect(appliedFrom, DateTime(2026, 10, 18));
+    expect(
+      appliedTo,
+      DateTime(2026, 10, 19).subtract(const Duration(microseconds: 1)),
+    );
+
+    await tester.tap(find.text('Filter by date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, 'Last 24h'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Apply'));
+    await tester.pumpAndSettle();
+
+    final expectedStart = fixedNow.subtract(const Duration(hours: 24));
+    expect(
+      appliedFrom,
+      DateTime(
+        expectedStart.year,
+        expectedStart.month,
+        expectedStart.day,
+        expectedStart.hour,
+        expectedStart.minute,
+      ),
+    );
+    expect(appliedTo, DateTime(2026, 10, 18, 14, 30));
+
+    await tester.tap(find.text('Filter by date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ActionChip, 'Last 7 days'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Apply'));
+    await tester.pumpAndSettle();
+
+    expect(appliedFrom, DateTime(2026, 10, 12));
+    expect(
+      appliedTo,
+      DateTime(2026, 10, 19).subtract(const Duration(microseconds: 1)),
+    );
+  });
 }
 
 Widget _header({

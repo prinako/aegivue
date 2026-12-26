@@ -124,12 +124,125 @@ void main() {
     expect(viewModel.error, isNull);
     expect(viewModel.items.map((item) => item.id), ['one', 'two']);
   });
+
+  test(
+    'applyCameraFilter updates cameraId, resets to page one, and passes cameraId',
+    () async {
+      final repository = _FakeEventRepository()
+        ..pages[1] = Future.value(_page(1, [_event('one')], totalPages: 2))
+        ..pages[2] = Future.value(_page(2, [_event('two')], totalPages: 2));
+      final viewModel = EventListViewModel(repository);
+      await viewModel.load();
+      await viewModel.loadMore();
+
+      repository.pages[1] = Future.value(
+        _page(1, [_event('garage-1', cameraId: 'garage')]),
+      );
+      await viewModel.applyCameraFilter('garage');
+
+      expect(viewModel.cameraId, 'garage');
+      expect(viewModel.items.map((item) => item.id), ['garage-1']);
+      expect(repository.requests.last, (
+        page: 1,
+        kind: 'motion',
+        cameraId: 'garage',
+      ));
+    },
+  );
+
+  test('applyCameraFilter treats an empty string as null', () async {
+    final repository = _FakeEventRepository()
+      ..pages[1] = Future.value(_page(1, [_event('one')]));
+    final viewModel = EventListViewModel(repository);
+    await viewModel.applyCameraFilter('front-door');
+
+    await viewModel.applyCameraFilter('');
+
+    expect(viewModel.cameraId, isNull);
+    expect(repository.requests.last, (page: 1, kind: 'motion', cameraId: null));
+  });
+
+  test('clearCameraFilter resets cameraId and reloads unfiltered', () async {
+    final repository = _FakeEventRepository()
+      ..pages[1] = Future.value(_page(1, [_event('one')]));
+    final viewModel = EventListViewModel(repository);
+    await viewModel.applyCameraFilter('front-door');
+
+    await viewModel.clearCameraFilter();
+
+    expect(viewModel.cameraId, isNull);
+    expect(repository.requests.last, (page: 1, kind: 'motion', cameraId: null));
+  });
+
+  test('loadMore and refresh preserve the active cameraId filter', () async {
+    final repository = _FakeEventRepository()
+      ..pages[1] = Future.value(
+        _page(1, [_event('one', cameraId: 'garage')], totalPages: 2),
+      )
+      ..pages[2] = Future.value(
+        _page(2, [_event('two', cameraId: 'garage')], totalPages: 2),
+      );
+    final viewModel = EventListViewModel(repository);
+    await viewModel.applyCameraFilter('garage');
+
+    await viewModel.loadMore();
+    await viewModel.refresh();
+
+    expect(repository.requests, [
+      (page: 1, kind: 'motion', cameraId: 'garage'),
+      (page: 2, kind: 'motion', cameraId: 'garage'),
+      (page: 1, kind: 'motion', cameraId: 'garage'),
+    ]);
+  });
+
+  test('an older filtered response cannot overwrite a newer filter', () async {
+    final firstFilter = Completer<EventPage>();
+    final repository = _FakeEventRepository()..pages[1] = firstFilter.future;
+    final viewModel = EventListViewModel(repository);
+
+    final older = viewModel.applyCameraFilter('front-door');
+    repository.pages[1] = Future.value(
+      _page(1, [_event('garage-event', cameraId: 'garage')]),
+    );
+    await viewModel.applyCameraFilter('garage');
+    firstFilter.complete(
+      _page(1, [_event('front-event', cameraId: 'front-door')]),
+    );
+    await older;
+
+    expect(viewModel.cameraId, 'garage');
+    expect(viewModel.items.map((item) => item.id), ['garage-event']);
+  });
+
+  test(
+    'applyCameraFilter invalidates an in-flight pagination response',
+    () async {
+      final nextPage = Completer<EventPage>();
+      final repository = _FakeEventRepository()
+        ..pages[1] = Future.value(_page(1, [_event('old-1')], totalPages: 2))
+        ..pages[2] = nextPage.future;
+      final viewModel = EventListViewModel(repository);
+      await viewModel.load();
+
+      final pagination = viewModel.loadMore();
+      repository.pages[1] = Future.value(
+        _page(1, [_event('filtered-1', cameraId: 'garage')]),
+      );
+      await viewModel.applyCameraFilter('garage');
+      nextPage.complete(_page(2, [_event('old-2')], totalPages: 2));
+      await pagination;
+
+      expect(viewModel.cameraId, 'garage');
+      expect(viewModel.items.map((item) => item.id), ['filtered-1']);
+    },
+  );
 }
 
 class _FakeEventRepository extends EventRepository {
   _FakeEventRepository() : super(ApiClient());
 
   final Map<int, Future<EventPage>> pages = {};
+  final List<({int page, String? kind, String? cameraId})> requests = [];
 
   @override
   Future<EventPage> listPage({
@@ -137,7 +250,10 @@ class _FakeEventRepository extends EventRepository {
     int pageSize = 25,
     String? kind,
     String? cameraId,
-  }) => pages[page]!;
+  }) {
+    requests.add((page: page, kind: kind, cameraId: cameraId));
+    return pages[page]!;
+  }
 }
 
 EventPage _page(int page, List<AegivueEvent> items, {int totalPages = 1}) =>
@@ -149,13 +265,14 @@ EventPage _page(int page, List<AegivueEvent> items, {int totalPages = 1}) =>
       totalPages: totalPages,
     );
 
-AegivueEvent _event(String id) => AegivueEvent(
-  id: id,
-  cameraId: 'front-door',
-  cameraName: 'Front Door',
-  kind: 'motion',
-  startedAt: DateTime.utc(2026, 9, 28),
-  endedAt: null,
-  score: 0.8,
-  metadata: const {},
-);
+AegivueEvent _event(String id, {String cameraId = 'front-door'}) =>
+    AegivueEvent(
+      id: id,
+      cameraId: cameraId,
+      cameraName: 'Front Door',
+      kind: 'motion',
+      startedAt: DateTime.utc(2026, 9, 28),
+      endedAt: null,
+      score: 0.8,
+      metadata: const {},
+    );

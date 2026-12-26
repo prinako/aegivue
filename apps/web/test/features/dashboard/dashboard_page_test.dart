@@ -15,13 +15,17 @@ import 'package:aegivue/features/cameras/presentation/view_models/camera_list_vi
 import 'package:aegivue/features/cameras/presentation/widgets/live_camera_tile.dart';
 import 'package:aegivue/features/events/data/event_page.dart';
 import 'package:aegivue/features/events/data/event_repository.dart';
+import 'package:aegivue/features/events/domain/event.dart';
 import 'package:aegivue/features/events/presentation/view_models/event_list_view_model.dart';
+import 'package:aegivue/features/events/presentation/widgets/motion_event_card.dart';
 import 'package:aegivue/features/recordings/data/recording_page.dart';
 import 'package:aegivue/features/recordings/data/recording_repository.dart';
 import 'package:aegivue/features/recordings/domain/recording.dart';
+import 'package:aegivue/features/recordings/domain/recording_timeline_interval.dart';
 import 'package:aegivue/features/recordings/presentation/view_models/recording_list_view_model.dart';
 import 'package:aegivue/features/recordings/presentation/view_models/recording_timeline_view_model.dart';
 import 'package:aegivue/features/recordings/presentation/widgets/recording_header_actions.dart';
+import 'package:aegivue/features/recordings/presentation/widgets/recording_timeline_widget.dart';
 import 'package:aegivue/shared/widgets/app_header_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -248,6 +252,8 @@ void main() {
             )
             .first,
       );
+      await tester.ensureVisible(find.text('Save camera'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save camera'));
       await tester.pumpAndSettle();
 
@@ -311,6 +317,65 @@ void main() {
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(appRouter.routerDelegate.currentConfiguration.uri.path, '/live');
+    },
+  );
+
+  testWidgets(
+    'tapping a motion event navigates to recordings timeline filtered to that camera and timestamp',
+    (tester) async {
+      final eventTime = DateTime.utc(2026, 10, 18, 12, 30);
+      final cameras = _CameraRepository(items: [_onlineCamera('front-door')]);
+      final recordings = _RecordingRepository();
+      final events = _EventRepository(
+        items: [
+          AegivueEvent(
+            id: 'event-1',
+            cameraId: 'front-door',
+            cameraName: 'Front Door',
+            kind: 'motion',
+            startedAt: eventTime,
+            endedAt: eventTime.add(const Duration(seconds: 20)),
+            score: 0.85,
+            metadata: const {},
+          ),
+        ],
+      );
+      appRouter.go('/events');
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<CameraRepository>.value(value: cameras),
+            Provider<RecordingRepository>.value(value: recordings),
+            Provider<EventRepository>.value(value: events),
+            ChangeNotifierProvider(
+              create: (_) => CameraListViewModel(cameras)..load(),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => RecordingListViewModel(recordings)..load(),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => RecordingTimelineViewModel(recordings),
+            ),
+            ChangeNotifierProvider(
+              create: (_) => EventListViewModel(events)..load(),
+            ),
+          ],
+          child: const App(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(MotionEventCard));
+      await tester.pumpAndSettle();
+
+      expect(appRouter.state.uri.path, '/recordings');
+      expect(appRouter.state.uri.queryParameters['view'], 'timeline');
+      expect(appRouter.state.uri.queryParameters['cameraId'], 'front-door');
+      expect(find.byType(RecordingTimelineWidget), findsOneWidget);
+      expect(
+        recordings.timelineCameraFilters,
+        contains(equals({'front-door'})),
+      );
     },
   );
 }
@@ -425,6 +490,7 @@ class _RecordingRepository extends RecordingRepository {
   int listCalls = 0;
   final List<Recording> items;
   final int totalItems;
+  final List<Set<String>> timelineCameraFilters = [];
 
   @override
   Future<RecordingPage> listPage({
@@ -443,6 +509,16 @@ class _RecordingRepository extends RecordingRepository {
       totalPages: totalItems == 0 ? 0 : 1,
     );
   }
+
+  @override
+  Future<List<RecordingTimelineInterval>> timeline({
+    required DateTime from,
+    required DateTime to,
+    Set<String> cameraIds = const {},
+  }) async {
+    timelineCameraFilters.add(Set<String>.of(cameraIds));
+    return const [];
+  }
 }
 
 Recording _recording(String id) => Recording(
@@ -454,9 +530,10 @@ Recording _recording(String id) => Recording(
 );
 
 class _EventRepository extends EventRepository {
-  _EventRepository() : super(ApiClient());
+  _EventRepository({this.items = const []}) : super(ApiClient());
 
   int listCalls = 0;
+  final List<AegivueEvent> items;
 
   @override
   Future<EventPage> listPage({
@@ -467,11 +544,11 @@ class _EventRepository extends EventRepository {
   }) async {
     listCalls++;
     return EventPage(
-      items: const [],
+      items: items,
       page: page,
       pageSize: pageSize,
-      totalItems: 0,
-      totalPages: 0,
+      totalItems: items.length,
+      totalPages: items.isEmpty ? 0 : 1,
     );
   }
 }

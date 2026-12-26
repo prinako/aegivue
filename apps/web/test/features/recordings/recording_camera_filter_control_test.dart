@@ -166,6 +166,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('retired-camera (unavailable)'), findsOneWidget);
   });
+
+  testWidgets('highlights active filter and exposes inline clear button', (
+    tester,
+  ) async {
+    var clearCalls = 0;
+    await tester.pumpWidget(
+      _app(
+        RecordingCameraFilterControl(
+          cameras: [
+            _camera(id: 'front-door', name: 'Front Door'),
+            _camera(id: 'garage', name: 'Garage'),
+          ],
+          selectedCameraIds: const {},
+          loading: false,
+          onApply: (_) async {},
+          onClear: () async => clearCalls++,
+        ),
+      ),
+    );
+
+    expect(find.byTooltip('Clear camera filter'), findsNothing);
+    expect(
+      find.byWidgetPredicate((widget) => widget is OutlinedButton),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(
+      _app(
+        RecordingCameraFilterControl(
+          cameras: [
+            _camera(id: 'front-door', name: 'Front Door'),
+            _camera(id: 'garage', name: 'Garage'),
+          ],
+          selectedCameraIds: const {'front-door'},
+          loading: false,
+          onApply: (_) async {},
+          onClear: () async => clearCalls++,
+        ),
+      ),
+    );
+
+    expect(
+      find.byWidgetPredicate((widget) => widget is FilledButton),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Clear camera filter'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear camera filter'));
+    await tester.pump();
+
+    expect(clearCalls, 1);
+  });
 }
 
 Widget _app(Widget child) => MaterialApp(home: Scaffold(body: child));
