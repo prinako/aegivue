@@ -4,6 +4,7 @@ import 'package:aegivue/features/cameras/domain/camera.dart';
 import 'package:aegivue/features/cameras/presentation/fullscreen_live_camera_page.dart';
 import 'package:aegivue/features/cameras/presentation/widgets/live_camera_tile.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 class LiveViewPage extends StatelessWidget {
   static const id = 'live-view';
@@ -89,6 +90,10 @@ class LiveViewPage extends StatelessWidget {
   }
 
   Future<void> _openFullscreen(BuildContext context, Camera camera) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      return router.push<void>('/live/${Uri.encodeComponent(camera.id)}');
+    }
     return Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => FullscreenLiveCameraPage(camera: camera),
