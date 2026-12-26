@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:aegivue/features/cameras/presentation/view_models/camera_list_view_model.dart';
 import 'package:aegivue/features/dashboard/presentation/view_models/app_header_actions_view_model.dart';
+import 'package:aegivue/features/recordings/domain/recording.dart';
 import 'package:aegivue/features/recordings/presentation/view_models/recording_list_view_model.dart';
 import 'package:aegivue/features/recordings/presentation/view_models/recording_timeline_view_model.dart';
 import 'package:aegivue/features/recordings/presentation/widgets/recording_library.dart';
@@ -7,6 +10,7 @@ import 'package:aegivue/features/recordings/presentation/widgets/recording_heade
 import 'package:aegivue/shared/widgets/app_error_state_widget.dart';
 import 'package:aegivue/shared/widgets/app_inline_error_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 class RecordingsSectionPage extends StatefulWidget {
@@ -20,24 +24,164 @@ class _RecordingsSectionPageState extends State<RecordingsSectionPage> {
   static const _section = 2;
   final Object _headerOwner = Object();
   AppHeaderActionsViewModel? _headerActions;
+  Listenable? _routerDelegate;
   RecordingLibraryView _view = RecordingLibraryView.grid;
+  String? _lastHandledDeepLink;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final routerDelegate = GoRouter.maybeOf(context)?.routerDelegate;
+    if (!identical(routerDelegate, _routerDelegate)) {
+      _routerDelegate?.removeListener(_handleDeepLink);
+      _routerDelegate = routerDelegate;
+      _routerDelegate?.addListener(_handleDeepLink);
+    }
     final headerActions = context.read<AppHeaderActionsViewModel>();
-    if (identical(headerActions, _headerActions)) return;
+    if (!identical(headerActions, _headerActions)) {
+      _headerActions?.unregister(section: _section, owner: _headerOwner);
+      _headerActions = headerActions;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !identical(_headerActions, headerActions)) return;
+        headerActions.register(
+          section: _section,
+          owner: _headerOwner,
+          builder: _buildHeaderActions,
+          onRefresh: _refresh,
+        );
+      });
+    }
+    _handleDeepLink();
+  }
+
+  @override
+  void dispose() {
+    _routerDelegate?.removeListener(_handleDeepLink);
+    _routerDelegate = null;
     _headerActions?.unregister(section: _section, owner: _headerOwner);
-    _headerActions = headerActions;
+    _headerActions = null;
+    super.dispose();
+  }
+
+  void _handleDeepLink() {
+    if (!mounted) return;
+    final uri = GoRouter.maybeOf(context)?.state.uri;
+    if (uri == null || uri.path != '/recordings') {
+      _lastHandledDeepLink = null;
+      return;
+    }
+    final params = uri.queryParameters;
+    if (params['view'] != 'timeline') {
+      _lastHandledDeepLink = null;
+      return;
+    }
+    final uriKey = uri.toString();
+    if (_lastHandledDeepLink == uriKey) return;
+    _lastHandledDeepLink = uriKey;
+
+    final atParam = params['at'];
+    final timestamp = atParam == null ? null : DateTime.tryParse(atParam);
+    final rawCameraId = params['cameraId']?.trim();
+    final cameraId = rawCameraId != null && rawCameraId.isNotEmpty
+        ? rawCameraId
+        : null;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !identical(_headerActions, headerActions)) return;
-      headerActions.register(
-        section: _section,
-        owner: _headerOwner,
-        builder: _buildHeaderActions,
-        onRefresh: _refresh,
+      if (!mounted) return;
+      unawaited(
+        _openTimelineDeepLink(timestamp: timestamp, cameraId: cameraId),
       );
     });
+  }
+
+  Future<void> _openTimelineDeepLink({
+    DateTime? timestamp,
+    String? cameraId,
+  }) async {
+    if (_view != RecordingLibraryView.timeline) {
+      setState(() => _view = RecordingLibraryView.timeline);
+      _headerActions?.refresh(_section);
+    }
+    final recordings = context.read<RecordingListViewModel>();
+    final timeline = context.read<RecordingTimelineViewModel>();
+    final activeCameraIds = await _syncDeepLinkCameraFilter(
+      recordings,
+      cameraId,
+    );
+    if (!mounted) return;
+
+    if (timestamp != null) {
+      await _loadTimelineAtTimestamp(
+        recordings: recordings,
+        timeline: timeline,
+        cameraIds: activeCameraIds,
+        timestamp: timestamp,
+      );
+      return;
+    }
+
+    await timeline.load(
+      filterFrom: recordings.from,
+      filterTo: recordings.to,
+      cameraIds: activeCameraIds,
+    );
+  }
+
+  Future<Set<String>> _syncDeepLinkCameraFilter(
+    RecordingListViewModel recordings,
+    String? cameraId,
+  ) async {
+    if (cameraId == null) return recordings.cameraIds;
+    final alreadyFiltered =
+        recordings.cameraIds.length == 1 &&
+        recordings.cameraIds.contains(cameraId);
+    if (!alreadyFiltered) {
+      await recordings.applyCameraFilter({cameraId});
+    }
+    return {cameraId};
+  }
+
+  Future<void> _loadTimelineAtTimestamp({
+    required RecordingListViewModel recordings,
+    required RecordingTimelineViewModel timeline,
+    required Set<String> cameraIds,
+    required DateTime timestamp,
+  }) async {
+    final coversTimestamp = _rangeCoversTimestamp(
+      from: recordings.from,
+      to: recordings.to,
+      timestamp: timestamp,
+    );
+    if (!coversTimestamp) {
+      await recordings.clearDateFilter();
+      if (!mounted) return;
+    }
+    await timeline.load(
+      filterFrom: recordings.from,
+      filterTo: recordings.to,
+      cameraIds: cameraIds,
+      focusDay: timestamp,
+    );
+    if (!mounted) return;
+    await timeline.seekTo(timestamp);
+  }
+
+  bool _rangeCoversTimestamp({
+    required DateTime? from,
+    required DateTime? to,
+    required DateTime timestamp,
+  }) {
+    if (from != null && timestamp.isBefore(from)) return false;
+    if (to != null && !timestamp.isBefore(to)) return false;
+    return true;
+  }
+
+  Future<Recording> _setExpiry(Recording recording, DateTime? expiresAt) async {
+    final recordings = context.read<RecordingListViewModel>();
+    final timeline = context.read<RecordingTimelineViewModel>();
+    final updated = await recordings.setExpiry(recording, expiresAt);
+    timeline.updateRecording(updated);
+    return updated;
   }
 
   Future<void> _refresh() => _view == RecordingLibraryView.timeline
@@ -132,7 +276,10 @@ class _RecordingsSectionPageState extends State<RecordingsSectionPage> {
       return const Center(child: CircularProgressIndicator());
     }
     if (recordings.error != null && !recordings.loaded) {
-      return AppErrorStateWidget(onRetry: recordings.load);
+      return AppErrorStateWidget(
+        onRetry: recordings.load,
+        error: recordings.error,
+      );
     }
     return Column(
       children: [
@@ -150,7 +297,7 @@ class _RecordingsSectionPageState extends State<RecordingsSectionPage> {
             recordings: recordings.items,
             onRefresh: recordings.refresh,
             onLoadMore: recordings.loadMore,
-            onSetExpiry: recordings.setExpiry,
+            onSetExpiry: _setExpiry,
             hasMore: recordings.hasMore,
             loadingMore: recordings.loadingMore,
             updatingExpiry: recordings.updatingExpiry,
