@@ -25,7 +25,7 @@ class _CameraMotionFormSectionState extends State<CameraMotionFormSection> {
           contentPadding: EdgeInsets.zero,
           title: const Text('Motion detection'),
           subtitle: const Text(
-            'Configuration is saved now; detection is a later Aegivue phase.',
+            'Analyze the selected stream to generate motion events.',
           ),
           value: data.motionEnabled,
           onChanged: (value) => setState(() => data.motionEnabled = value),
@@ -34,10 +34,7 @@ class _CameraMotionFormSectionState extends State<CameraMotionFormSection> {
           children: [
             DropdownButtonFormField<String>(
               initialValue: data.motionStream,
-              decoration: const InputDecoration(
-                labelText: 'Analysis stream',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Analysis stream'),
               items: const [
                 DropdownMenuItem(value: 'sub', child: Text('Sub stream')),
                 DropdownMenuItem(value: 'main', child: Text('Main stream')),
@@ -49,10 +46,7 @@ class _CameraMotionFormSectionState extends State<CameraMotionFormSection> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Analysis FPS',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Analysis FPS'),
               validator: CameraFormValidators.fps,
             ),
           ],
