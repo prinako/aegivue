@@ -8,6 +8,26 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+class DashboardSectionScope extends InheritedWidget {
+  const DashboardSectionScope({
+    super.key,
+    required this.section,
+    required super.child,
+  });
+
+  final int section;
+
+  static bool isSelected(BuildContext context, int section) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<DashboardSectionScope>();
+    return scope == null || scope.section == section;
+  }
+
+  @override
+  bool updateShouldNotify(DashboardSectionScope oldWidget) =>
+      section != oldWidget.section;
+}
+
 class DashboardPage extends StatelessWidget {
   const DashboardPage({super.key, required this.navigationShell});
 
@@ -73,7 +93,12 @@ class _DashboardContent extends StatelessWidget {
                             () => _refreshSection(context, section),
                         onAdd: section <= 1 ? () => _addCamera(context) : null,
                       ),
-                      Expanded(child: navigationShell),
+                      Expanded(
+                        child: DashboardSectionScope(
+                          section: section,
+                          child: navigationShell,
+                        ),
+                      ),
                     ],
                   ),
                 ),
