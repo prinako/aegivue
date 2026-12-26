@@ -111,6 +111,86 @@ test('a stale WHEP response deletes the server session', async () => {
   assert.equal(player.whepSession, null);
 });
 
+test('cleanupPeer sends WHEP DELETE before closing the peer connection', async () => {
+  const player = new LivePlayer();
+  const order = [];
+  let finishDelete;
+  globalThis.fetch = (url, options) => {
+    order.push(`${options.method}:${url}`);
+    return new Promise((resolve) => {
+      finishDelete = resolve;
+    });
+  };
+  player.peer = {
+    ontrack: () => {},
+    onconnectionstatechange: () => {},
+    close() {
+      order.push('peer.close');
+    },
+  };
+  player.whepSession = '/webrtc/front-door/whep/session-1';
+
+  player.cleanupPeer();
+
+  assert.deepEqual(order, ['DELETE:/webrtc/front-door/whep/session-1']);
+  assert.equal(player.peer, null);
+  assert.equal(player.whepSession, null);
+
+  finishDelete({ ok: true, status: 200 });
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.deepEqual(order, [
+    'DELETE:/webrtc/front-door/whep/session-1',
+    'peer.close',
+  ]);
+});
+
+test('cleanupPeer closes the peer after timeout if WHEP DELETE stalls', async () => {
+  const player = new LivePlayer();
+  let closed = 0;
+  globalThis.fetch = () => new Promise(() => {});
+  player.peer = {
+    close() {
+      closed++;
+    },
+  };
+  player.whepSession = '/webrtc/front-door/whep/session-1';
+
+  player.cleanupPeer(10);
+  assert.equal(closed, 0);
+
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(closed, 1);
+});
+
+test('cleanupPeer closes the peer immediately when no WHEP session exists', () => {
+  const player = new LivePlayer();
+  let closed = 0;
+  player.peer = {
+    close() {
+      closed++;
+    },
+  };
+  player.whepSession = null;
+
+  player.cleanupPeer();
+  assert.equal(closed, 1);
+  assert.equal(player.peer, null);
+});
+
+test('resolveWhepSessionPath avoids duplicating /webrtc prefix', () => {
+  const player = new LivePlayer();
+  assert.equal(
+    player.resolveWhepSessionPath('/front-door/whep/session-1'),
+    '/webrtc/front-door/whep/session-1',
+  );
+  assert.equal(
+    player.resolveWhepSessionPath('/webrtc/front-door/whep/session-1'),
+    '/webrtc/front-door/whep/session-1',
+  );
+});
+
 test('pauses playback when the document becomes hidden and resumes when visible again', async () => {
   const doc = createFakeDocument();
   globalThis.document = doc;
