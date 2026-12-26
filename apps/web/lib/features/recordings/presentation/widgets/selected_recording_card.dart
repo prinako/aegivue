@@ -19,6 +19,7 @@ class SelectedRecordingCard extends StatelessWidget {
     this.playbackControls,
     this.subtitle,
     this.autoplay = false,
+    this.player,
   });
 
   final Recording recording;
@@ -32,6 +33,7 @@ class SelectedRecordingCard extends StatelessWidget {
   final Widget? playbackControls;
   final String? subtitle;
   final bool autoplay;
+  final Widget? player;
 
   @override
   Widget build(BuildContext context) {
@@ -51,13 +53,15 @@ class SelectedRecordingCard extends StatelessWidget {
           ),
           AspectRatio(
             aspectRatio: 16 / 9,
-            child: RecordingPlayer(
-              playbackUrl: recording.playbackUrl,
-              controller: playerController,
-              initialPosition: initialPosition,
-              onPlaybackEvent: onPlaybackEvent,
-              autoplay: autoplay,
-            ),
+            child:
+                player ??
+                RecordingPlayer(
+                  playbackUrl: recording.playbackUrl,
+                  controller: playerController,
+                  initialPosition: initialPosition,
+                  onPlaybackEvent: onPlaybackEvent,
+                  autoplay: autoplay,
+                ),
           ),
           _RecordingDetails(recording: recording),
         ],

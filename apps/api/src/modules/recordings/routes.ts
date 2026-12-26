@@ -13,6 +13,7 @@ import { cameraId } from "../cameras/schemas.js";
 import { RecordingRepository, type RecordingFilter } from "./repository.js";
 import { sendFragmentedRecording } from "./fragmented-media.js";
 import { sendMeasuredFragment } from "./measured-fragment.js";
+import { probeRecordingStreamProfile } from "./media-compatibility.js";
 
 const cameraIds = z
   .string()
@@ -24,8 +25,8 @@ const pagination = z
   .object({
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
-    from: z.string().datetime({ offset: true }).optional(),
-    to: z.string().datetime({ offset: true }).optional(),
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional(),
     cameraIds: cameraIds.optional(),
   })
   .superRefine((value, context) => {
@@ -35,7 +36,7 @@ const pagination = z
       Date.parse(value.from) > Date.parse(value.to)
     ) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "From must not be after to",
       });
     }
@@ -44,8 +45,8 @@ const maximumTimelineWindowMs = 31 * 24 * 60 * 60 * 1000;
 const timelineItemLimit = 5000;
 const timelineQuery = z
   .object({
-    from: z.string().datetime({ offset: true }),
-    to: z.string().datetime({ offset: true }),
+    from: z.iso.datetime({ offset: true }),
+    to: z.iso.datetime({ offset: true }),
     cameraIds: cameraIds.optional(),
   })
   .superRefine((value, context) => {
@@ -53,14 +54,14 @@ const timelineQuery = z
     const to = Date.parse(value.to);
     if (from >= to || to - from > maximumTimelineWindowMs) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "Timeline window must be positive and at most 31 days",
       });
     }
   });
-const recordingId = z.string().uuid();
+const recordingId = z.uuid();
 const expiryUpdate = z.object({
-  expiresAt: z.string().datetime().nullable(),
+  expiresAt: z.iso.datetime().nullable(),
 });
 
 async function resolveRecordingFile(
@@ -329,8 +330,8 @@ function registerRecordingThumbnailRoute(
 }
 
 const fragmentQuery = z.object({
-  startSeconds: z.coerce.number().finite().min(0).max(86400).default(0),
-  durationSeconds: z.coerce.number().finite().min(0.1).max(30).default(10),
+  startSeconds: z.coerce.number().min(0).max(86400).default(0),
+  durationSeconds: z.coerce.number().min(0.1).max(30).default(10),
 });
 
 function registerRecordingFragmentRoute(
@@ -361,6 +362,68 @@ function registerRecordingFragmentRoute(
     );
     if (!file) return;
     return sendFragmentedRecording(app, request, reply, file, query.data);
+  });
+}
+
+function registerFragmentProfileRoute(
+  app: FastifyInstance,
+  repository: RecordingRepository,
+  storagePath: string,
+) {
+  app.get("/:id/fragment/profile", async (request, reply) => {
+    const id = recordingId.safeParse((request.params as { id: string }).id);
+    if (!id.success) {
+      return reply.code(400).send({
+        code: "VALIDATION_ERROR",
+        message: "Invalid recording id",
+      });
+    }
+    const recording = await repository.findFile(id.data);
+    if (!recording || recording.container !== "mp4") {
+      return reply
+        .code(404)
+        .send({ code: "NOT_FOUND", message: "MP4 recording not found" });
+    }
+    const file = await resolveRecordingFile(
+      reply,
+      storagePath,
+      recording.filePath,
+    );
+    if (!file) return;
+    try {
+      const profile = await probeRecordingStreamProfile(file);
+      return await reply.header("Cache-Control", "private, max-age=300").send({
+        recordingId: id.data,
+        ...profile,
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.name === "FileUnavailableError" ||
+          ("code" in error &&
+            (error as NodeJS.ErrnoException).code === "ENOENT"))
+      ) {
+        return reply.code(404).send({
+          code: "FILE_NOT_FOUND",
+          message: "Finalized MP4 recording is unavailable",
+        });
+      }
+      if (
+        error instanceof Error &&
+        (error.message.includes("Unsupported") ||
+          error.message.includes("Decoder configuration") ||
+          error.message.includes("Video stream"))
+      ) {
+        return reply.code(422).send({
+          code: "UNSUPPORTED_MEDIA",
+          message: error.message,
+        });
+      }
+      return reply.code(502).send({
+        code: "PROBE_FAILED",
+        message: "Unable to inspect recording stream profile",
+      });
+    }
   });
 }
 
@@ -432,6 +495,7 @@ export const recordingRoutes: FastifyPluginAsync<{
   registerRecordingThumbnailRoute(app, repository, options.storagePath);
   registerRecordingMediaRoute(app, repository, options.storagePath);
   registerRecordingFragmentRoute(app, repository, options.storagePath);
+  registerFragmentProfileRoute(app, repository, options.storagePath);
   registerMeasuredFragmentRoute(app, repository, options.storagePath);
 };
 

@@ -33,16 +33,24 @@ class _PlaybackWorkspace extends StatelessWidget {
     required this.viewModel,
     required this.rows,
     required this.controllerFor,
+    required this.streamConfigFor,
     required this.mutedCameraIds,
     required this.onToggleMuted,
+    required this.onFallback,
     required this.onSetExpiry,
   });
 
   final RecordingTimelineViewModel viewModel;
   final List<_CameraRow> rows;
   final RecordingPlayerController Function(String cameraId) controllerFor;
+  final TimelineStreamConfig? Function(
+    String cameraId,
+    RecordingCameraPlaybackSession session,
+  )
+  streamConfigFor;
   final Set<String> mutedCameraIds;
   final ValueChanged<String> onToggleMuted;
+  final ValueChanged<String> onFallback;
   final Future<bool> Function(Recording recording) onSetExpiry;
 
   @override
@@ -84,12 +92,17 @@ class _PlaybackWorkspace extends StatelessWidget {
                         width: width,
                         child: _CameraPlaybackTile(
                           key: ValueKey('camera-playback-$cameraId'),
+                          cameraId: cameraId,
                           session: sessions[cameraId],
+                          streamConfig: sessions[cameraId] == null
+                              ? null
+                              : streamConfigFor(cameraId, sessions[cameraId]!),
                           cameraName: _cameraName(cameraId, rows),
                           controller: controllerFor(cameraId),
                           muted: mutedCameraIds.contains(cameraId),
                           playing: viewModel.playing,
                           onToggleMuted: () => onToggleMuted(cameraId),
+                          onFallback: () => onFallback(cameraId),
                           onPlaybackEvent: (recordingId, event) =>
                               viewModel.handleCameraPlaybackEvent(
                                 cameraId,
@@ -161,23 +174,29 @@ class _SharedPlaybackControls extends StatelessWidget {
 class _CameraPlaybackTile extends StatelessWidget {
   const _CameraPlaybackTile({
     super.key,
+    required this.cameraId,
     required this.session,
+    required this.streamConfig,
     required this.cameraName,
     required this.controller,
     required this.muted,
     required this.playing,
     required this.onToggleMuted,
+    required this.onFallback,
     required this.onPlaybackEvent,
     required this.onSetExpiry,
     required this.onClose,
   });
 
+  final String cameraId;
   final RecordingCameraPlaybackSession? session;
+  final TimelineStreamConfig? streamConfig;
   final String cameraName;
   final RecordingPlayerController controller;
   final bool muted;
   final bool playing;
   final VoidCallback onToggleMuted;
+  final VoidCallback onFallback;
   final void Function(String recordingId, RecordingPlaybackEvent event)
   onPlaybackEvent;
   final Future<bool> Function(Recording recording) onSetExpiry;
@@ -188,8 +207,11 @@ class _CameraPlaybackTile extends StatelessWidget {
     final value = session;
     final recording = value?.recording;
     if (recording != null) {
+      final config = streamConfig;
       return SelectedRecordingCard(
-        key: ValueKey('selected-recording-${recording.id}'),
+        key: config != null
+            ? ValueKey('selected-camera-stream-$cameraId')
+            : ValueKey('selected-recording-${recording.id}'),
         recording: recording,
         cameraName: cameraName,
         subtitle:
@@ -199,6 +221,17 @@ class _CameraPlaybackTile extends StatelessWidget {
         initialPosition: value.offset,
         autoplay: playing,
         onPlaybackEvent: (event) => onPlaybackEvent(recording.id, event),
+        player: config == null
+            ? null
+            : TimelineStreamPlayer(
+                cameraId: cameraId,
+                config: config,
+                fallbackRecordingId: recording.id,
+                controller: controller,
+                muted: muted,
+                onPlaybackEvent: onPlaybackEvent,
+                onFallback: (_) => onFallback(),
+              ),
         playbackControls: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

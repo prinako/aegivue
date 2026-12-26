@@ -1,5 +1,7 @@
-# Experimental lookahead scheduler
+# Bounded lookahead scheduler
 
-Opt-in `AegivueTimelineLookahead` queues at most one fragment operation at a time, only when a playlist window begins within `aheadSeconds` of the playhead, and requests removal of old buffered data through the existing stream's trim method. Playlist windows must be ordered and non-overlapping.
+`AegivueTimelineLookahead` queues at most one fragment operation at a time, only when a playlist window begins within `aheadSeconds` of the playhead, and requests removal of old/far-ahead buffered data through `AegivueTimelineStream.trim()`. Playlist windows must be ordered and non-overlapping.
 
-It is **not integrated into Flutter**. A scheduler tick must be driven by the host; no timer or automatic background fetch is installed. A seek that changes playlist while a prior fetch is pending does not cancel that fetch: callers must dispose/reset their coordinator when seeking across periods. A failed fetch reports an error and can retry on a later tick. The stream still needs robust QuotaExceededError recovery, actual buffering caps, and browser verification. Real camera clips, gaps and audio remain unverified.
+`seek(targetSeconds)` increments the scheduler generation, aborts in-flight coordinator fetches via `coordinator.reset()`, clears stale SourceBuffer ranges, and restarts prefetching from the new position. `resolvePlaybackPosition(playhead)` explicitly reports wall-clock gaps without compressing time.
+
+Wired into `<aegivue-timeline-stream-player>` (`apps/web/web/timeline_stream_element.js`) and Flutter's `TimelineStreamPlayer` with automatic fallback to single-file playback. Real-camera clip validation remains manual/opt-in via `apps/web/test_js/mse_real_recordings.mjs`.

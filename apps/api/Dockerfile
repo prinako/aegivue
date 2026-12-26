@@ -1,7 +1,7 @@
 FROM node:22-alpine AS dependencies
 WORKDIR /src
-COPY package.json ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 
 FROM dependencies AS dev
 COPY tsconfig.json ./
